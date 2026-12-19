@@ -1,0 +1,7 @@
+Django>=6.1,<6.2
+djangorestframework>=3.18,<3.19
+dj-database-url>=3.0,<4
+python-dotenv>=1,<2
+psycopg[binary]>=3.2,<4
+cryptography>=46,<47
+livekit-api==2.0.1
