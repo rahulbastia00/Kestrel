@@ -1,7 +1,7 @@
 # Handoff
 
 ## Objective
-Phase: Slice 3 (`feat/livekit-meetings`), branch `feat/livekit-meetings`. Target outcome: implement tenant-scoped instant/scheduled meetings, participant snapshots, guest capability URLs, ACL-checked short-lived LiveKit room tokens, and stale-room reconciliation. Keep LiveKit isolated to meeting creation, ACL token minting, and room lifecycle hooks; do not edit LiveKit Docker/server files.
+Phase: Slice 4 (`feat/integrations-jira-github-composio`), branch `feat/integrations-jira-github-composio`. Target outcome: add organization-isolated integration connections with encrypted third-party credentials, read-only Jira/GitHub probes with async retry, and a Composio MCP config/health stub only. Do not add AI/agent execution or billing.
 
 ## Completed
 - Slice 0 commits `d4b90c8` and `c9d1c1e` are on `chore/backend-preflight` and merged into `dev`.
@@ -11,7 +11,7 @@ Phase: Slice 3 (`feat/livekit-meetings`), branch `feat/livekit-meetings`. Target
 - Slice 2 is complete. Feature commits `0af9fba`, `60969ee`, and `7d0cdc3` are on `feat/rbac-groups-invites`, pushed to origin, and merged into `dev` by merge commit `ddd7b25`.
 - Slice 2 includes organization-scoped groups/memberships/invitations and profiles, owner-to-super-admin data migration, invite-bound OTP signup and authenticated acceptance, hashed invite tokens, encrypted asynchronous per-invite email jobs, row-locked role/acceptance operations, pagination, audit entries, behavior tests, and dual-track docs indexed in README.
 - Slice 3 started from pushed `dev` at `391de1b` on `feat/livekit-meetings`. The initial route behavior tests failed on missing-route `404`s before implementation. Completed the `meetings` app in `server/meetings/`: tenant-scoped meeting/snapshot/capability/job models and migrations `0001_initial`/`0002_roomlifecyclejob_correlation_id`; meeting/list/detail/cancel/member-token/guest-token APIs; hashed guest capability links; room lifecycle worker and reconciler; pinned `livekit-api==2.0.1`; placeholder-only LiveKit settings in `server/.env.example`; behavior tests and feature/schema docs indexed in README.
-- Slice 3 feature commit `ac843c5` (`feat(meetings): add tenant scoped LiveKit meetings`) is committed on `feat/livekit-meetings`; it has not yet been pushed or merged into `dev`.
+- Slice 3 feature commit `ac843c5` and handoff commit `ad065d1` are on `feat/livekit-meetings`, pushed to origin, and merged into `dev` by merge commit `84349e1`.
 
 ## Verified
 - Before implementation, the signup behavior test returned `404` because the route did not exist.
@@ -26,11 +26,12 @@ Phase: Slice 3 (`feat/livekit-meetings`), branch `feat/livekit-meetings`. Target
 - Slice 2 final local verification: 25 Django behavior tests passed using an isolated SQLite test database; `manage.py check`, `makemigrations --check --dry-run`, and `git diff --check` passed. The configured PostgreSQL `SELECT 1` smoke check passed without printing connection settings. PostgreSQL migration/row-lock behavior is not yet verified; migrations were not applied.
 - Slice 3 verification: all 41 Django behavior tests pass on isolated SQLite; `manage.py check`, `makemigrations --check --dry-run`, and `git diff --check` pass. PostgreSQL `SELECT 1` passed. Local settings report LiveKit API config absent, so no remote LiveKit API call was made; JWT signing/verification uses the SDK locally and room APIs are mocked in tests. Jira and authenticated GitHub remain blocked by Slice 0 local configuration.
 - Secret ignore check confirms `server/.env`, `server/.env.local`, and `server/secrets/` are ignored, and `server/.env` is not tracked. Existing root `?? .gitignore` and `?? skills-lock.json` remain unmodified and unstaged.
+- `dev` contains Slice 3 merge `84349e1`; the configured LiveKit API is absent, while the Django test suite and PostgreSQL `SELECT 1` smoke check passed.
 
 ## Remaining
-1. Push `feat/livekit-meetings` at `ac843c5` (plus this handoff update) to origin.
-2. Merge the feature branch into `dev` and push `dev`; never merge or push `main`.
-3. Slice 4 (`feat/integrations-jira-github-composio`) remains after Slice 3. Keep Composio limited to the non-AI config/health-check stub.
-4. Jira, authenticated GitHub, and LiveKit live API smoke checks need valid local configuration. The operator chose to continue while Jira and GitHub checks remain blocked; LiveKit config is also absent.
+1. Write red behavior tests first for connection create/list, credential encryption/redaction, tenant isolation, GitHub/Jira probes, Composio stub behavior, health states, and retries.
+2. Implement tenant-scoped `IntegrationConnection` and asynchronous probe jobs. Encrypt third-party secrets with Fernet, use explicit HTTP timeouts and exponential backoff on 429/5xx, and set health states `ACTIVE`, `RATE_LIMITED`, or `NEEDS_REAUTH`. Composio must only store `enabled`, `mcp_endpoint_ref`, and `status`; do not invoke MCP tools or AI execution.
+3. Add feature/schema docs, update README, run the full test/check/migration suite and safe DB/API smoke checks, commit/push the feature branch, merge into `dev`, and push `dev`. Never merge or push `main`.
+4. Jira and authenticated GitHub probes remain blocked by local configuration; LiveKit API config is absent. Do not print `.env` values.
 
-Resume command: `git switch feat/livekit-meetings`.
+Resume command: `git switch dev && git switch -c feat/integrations-jira-github-composio`.
