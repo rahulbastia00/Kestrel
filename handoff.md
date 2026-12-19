@@ -1,15 +1,15 @@
 # Handoff
 
 ## Objective
-Phase: Slice 2 (`feat/rbac-groups-invites`). Target outcome: add tenant-scoped groups, memberships with `SUPER_ADMIN` and `MEMBER` roles, single and bulk invitations with per-email delivery status, invite-bound onboarding, and a last-super-admin guard.
+Phase: Slice 3 (`feat/livekit-meetings`). Target outcome: implement tenant-scoped instant/scheduled meetings, participant snapshots, guest capability URLs, ACL-checked short-lived LiveKit room tokens, and stale-room reconciliation. Keep LiveKit isolated to meeting creation, ACL token minting, and room lifecycle hooks; do not edit LiveKit Docker/server files.
 
 ## Completed
 - Slice 0 commits `d4b90c8` and `c9d1c1e` are on `chore/backend-preflight` and merged into `dev`.
 - Slice 1 commit `50e9ce1` adds the Django/DRF scaffold, email/password auth, hashed and rate-limited OTP verification, signed bearer tokens, tenant-scoped onboarding, an encrypted asynchronous Resend outbox, audit logs, tests, migrations, and feature docs.
 - Slice 1 handoff commit `72d616b` records delivery. `feat/auth-otp-onboarding` is pushed, merged into `dev`, and `origin/dev` is pushed at `72d616b`.
 - No migrations have been applied to the configured PostgreSQL database.
-- Slice 2 implementation is complete in the worktree. It includes organization-scoped groups/memberships/invitations and profile ownership by user/organization, owner-to-super-admin data migration, invite-bound OTP signup and authenticated existing-user acceptance, hashed invitation tokens, encrypted asynchronous per-invite email jobs, row-locked role/acceptance operations, pagination, and append-only audit entries. Added behavior tests and dual-track docs; root README indexes the new docs.
-- Feature commits `0af9fba` (`feat(orgs): add groups memberships and invitations`) and `60969ee` (`fix(auth): resolve tenant profiles through memberships`) are complete on `feat/rbac-groups-invites`. Together they include backend migrations/models/API/tests, membership-based auth profile lookup, Slice 2 docs/schema, README index, and auth schema cross-reference. They have not yet been pushed or merged to `dev`.
+- Slice 2 is complete. Feature commits `0af9fba`, `60969ee`, and `7d0cdc3` are on `feat/rbac-groups-invites`, pushed to origin, and merged into `dev` by merge commit `ddd7b25`.
+- Slice 2 includes organization-scoped groups/memberships/invitations and profiles, owner-to-super-admin data migration, invite-bound OTP signup and authenticated acceptance, hashed invite tokens, encrypted asynchronous per-invite email jobs, row-locked role/acceptance operations, pagination, audit entries, behavior tests, and dual-track docs indexed in README.
 
 ## Verified
 - Before implementation, the signup behavior test returned `404` because the route did not exist.
@@ -25,8 +25,9 @@ Phase: Slice 2 (`feat/rbac-groups-invites`). Target outcome: add tenant-scoped g
 - Secret ignore check confirms `server/.env`, `server/.env.local`, and `server/secrets/` are ignored, and `server/.env` is not tracked. Existing root `?? .gitignore` and `?? skills-lock.json` remain unmodified and unstaged.
 
 ## Remaining
-1. Push `feat/rbac-groups-invites` at `60969ee` (plus this handoff update) to `origin`.
-2. Merge the feature branch into `dev` and push `dev`; never merge or push `main`.
-3. Jira and authenticated GitHub smoke checks still need usable local configuration. The operator chose to continue while those checks remain blocked.
+1. On `feat/livekit-meetings`, write failing behavior tests for meeting creation/list/detail, organization ACLs, participant snapshots, guest capability links, room token authorization, and stale-room reconciliation.
+2. Implement `Meeting` (`INSTANT`/`SCHEDULED`, guest policy, time window, agenda), immutable participant snapshots, hashed guest capability tokens, and transactional meeting lifecycle operations. Mint short-lived room-scoped LiveKit JWTs only after DB authorization. Add bounded LiveKit API calls and reconciliation hooks without editing Docker/server configuration.
+3. Add feature and database schema docs, update README, run the full test/check/migration suite and the configured database smoke check, commit/push the feature branch, merge into `dev`, and push `dev`. Do not merge or push `main`.
+4. Jira and authenticated GitHub smoke checks still need usable local configuration. The operator chose to continue while those checks remain blocked.
 
-Resume command: `git switch feat/rbac-groups-invites`.
+Resume command: `git switch dev && git switch -c feat/livekit-meetings`.
