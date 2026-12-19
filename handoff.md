@@ -14,6 +14,7 @@ Phase: Slice 4 (`feat/integrations-jira-github-composio`), branch `feat/integrat
 - Slice 3 feature commit `ac843c5` and handoff commit `ad065d1` are on `feat/livekit-meetings`, pushed to origin, and merged into `dev` by merge commit `84349e1`.
 - Slice 4 implementation is ready on `feat/integrations-jira-github-composio`: tenant-scoped integration connections, Fernet-encrypted write-only GitHub/Jira credentials, configuration-only Composio stub, authenticated/super-admin API, read-only provider probes, retryable locked probe jobs, and `process_integration_probes` worker command. Added feature/schema docs and README index entries. No client or LiveKit files changed.
 - Slice 4 feature commit `1b5c8fd` was pushed to `origin/feat/integrations-jira-github-composio` and merged into `dev` by merge commit `d45ea0b`. No changes were made to `main`.
+- Final Slice 4 handoff update commit `7275d55` is pushed to `origin/dev`.
 
 ## Verified
 - Before implementation, the signup behavior test returned `404` because the route did not exist.
@@ -32,7 +33,6 @@ Phase: Slice 4 (`feat/integrations-jira-github-composio`), branch `feat/integrat
 - Slice 4 verification: full Django suite passed (48 tests); `manage.py check`, `makemigrations --check --dry-run`, and `git diff --check` passed. Configured PostgreSQL `SELECT 1` passed after setting `DJANGO_SETTINGS_MODULE=config.settings`; no migrations were applied. `git fetch origin` confirmed `dev`, `origin/dev`, and the feature base at `e3ab1f2`. Ignore checks confirm secret artifacts are ignored and `server/.env` is not tracked. Jira and authenticated GitHub live probes remain blocked by missing Jira URL and rejected GitHub credentials.
 
 ## Remaining
-- Push the current `dev` merge and this handoff update to `origin/dev`.
-- Live Jira and authenticated GitHub probes remain blocked by local configuration; LiveKit API config is absent. No `.env` values were read or printed. PostgreSQL migrations remain unapplied.
+- No implementation or integration tasks remain for Slice 4. Live Jira and authenticated GitHub probes remain blocked by local configuration; LiveKit API config is absent. No `.env` values were read or printed. PostgreSQL migrations remain unapplied.
 
 Resume command: `git switch dev && git pull --ff-only origin dev`.
