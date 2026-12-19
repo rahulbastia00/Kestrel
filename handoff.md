@@ -13,6 +13,7 @@ Phase: Slice 4 (`feat/integrations-jira-github-composio`), branch `feat/integrat
 - Slice 3 started from pushed `dev` at `391de1b` on `feat/livekit-meetings`. The initial route behavior tests failed on missing-route `404`s before implementation. Completed the `meetings` app in `server/meetings/`: tenant-scoped meeting/snapshot/capability/job models and migrations `0001_initial`/`0002_roomlifecyclejob_correlation_id`; meeting/list/detail/cancel/member-token/guest-token APIs; hashed guest capability links; room lifecycle worker and reconciler; pinned `livekit-api==2.0.1`; placeholder-only LiveKit settings in `server/.env.example`; behavior tests and feature/schema docs indexed in README.
 - Slice 3 feature commit `ac843c5` and handoff commit `ad065d1` are on `feat/livekit-meetings`, pushed to origin, and merged into `dev` by merge commit `84349e1`.
 - Slice 4 implementation is ready on `feat/integrations-jira-github-composio`: tenant-scoped integration connections, Fernet-encrypted write-only GitHub/Jira credentials, configuration-only Composio stub, authenticated/super-admin API, read-only provider probes, retryable locked probe jobs, and `process_integration_probes` worker command. Added feature/schema docs and README index entries. No client or LiveKit files changed.
+- Slice 4 feature commit `1b5c8fd` was pushed to `origin/feat/integrations-jira-github-composio` and merged into `dev` by merge commit `d45ea0b`. No changes were made to `main`.
 
 ## Verified
 - Before implementation, the signup behavior test returned `404` because the route did not exist.
@@ -28,16 +29,10 @@ Phase: Slice 4 (`feat/integrations-jira-github-composio`), branch `feat/integrat
 - Slice 3 verification: all 41 Django behavior tests pass on isolated SQLite; `manage.py check`, `makemigrations --check --dry-run`, and `git diff --check` pass. PostgreSQL `SELECT 1` passed. Local settings report LiveKit API config absent, so no remote LiveKit API call was made; JWT signing/verification uses the SDK locally and room APIs are mocked in tests. Jira and authenticated GitHub remain blocked by Slice 0 local configuration.
 - Secret ignore check confirms `server/.env`, `server/.env.local`, and `server/secrets/` are ignored, and `server/.env` is not tracked. Existing root `?? .gitignore` and `?? skills-lock.json` remain unmodified and unstaged.
 - `dev` contains Slice 3 merge `84349e1`; the configured LiveKit API is absent, while the Django test suite and PostgreSQL `SELECT 1` smoke check passed.
-- A `git switch --show-current` status helper failed because this installed Git does not support that option; it changed no repository state. Use `git branch --show-current`.
-- Slice 4 PostgreSQL smoke-check helper initially failed because it omitted `DJANGO_SETTINGS_MODULE`; no database operation ran. Retry with `DJANGO_SETTINGS_MODULE=config.settings` set. This was a verification-command error, not an application failure.
 - Slice 4 verification: full Django suite passed (48 tests); `manage.py check`, `makemigrations --check --dry-run`, and `git diff --check` passed. Configured PostgreSQL `SELECT 1` passed after setting `DJANGO_SETTINGS_MODULE=config.settings`; no migrations were applied. `git fetch origin` confirmed `dev`, `origin/dev`, and the feature base at `e3ab1f2`. Ignore checks confirm secret artifacts are ignored and `server/.env` is not tracked. Jira and authenticated GitHub live probes remain blocked by missing Jira URL and rejected GitHub credentials.
-- A handoff update patch used stale context and was rejected without changing the file. The current handoff content was reread before applying a smaller update.
-- The first staged whitespace check found one extra blank line at the end of the integration behavior test; it is being removed before commit.
 
 ## Remaining
-1. Stage only `server/`, `docs/`, root `README.md`, and root `handoff.md` Slice 4 changes; leave pre-existing root `.gitignore` and `skills-lock.json` unstaged. Recheck ignore rules and `server/.env` tracking state before committing.
-2. Commit and push `feat/integrations-jira-github-composio` to origin.
-3. Merge the feature branch into `dev`, push `dev`, and update this handoff with final commit IDs. Never merge or push `main`.
-4. Jira and authenticated GitHub probes remain blocked by local configuration; LiveKit API config is absent. Do not print `.env` values.
+- Push the current `dev` merge and this handoff update to `origin/dev`.
+- Live Jira and authenticated GitHub probes remain blocked by local configuration; LiveKit API config is absent. No `.env` values were read or printed. PostgreSQL migrations remain unapplied.
 
-Resume command: `git switch feat/integrations-jira-github-composio`.
+Resume command: `git switch dev && git pull --ff-only origin dev`.
