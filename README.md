@@ -7,12 +7,14 @@ Kestrel's backend lives in `server/`. It uses Django, Django REST Framework, and
 | Document | Scope |
 | --- | --- |
 | [Email, password, and OTP onboarding](docs/auth-otp-onboarding.md) | Signup, email verification, password login, onboarding profile, API contracts, verification results, and model summary. |
+| [Organization groups, memberships, and invitations](docs/rbac-groups-invites.md) | Tenant-scoped groups and roles, single/bulk invitations, invite-bound onboarding, API contracts, and verification results. |
 
 ## Database schema guides
 
 | Document | Scope |
 | --- | --- |
 | [Auth and onboarding schema](docs/db/auth-otp-onboarding-schema.md) | Tables, columns, types, nullability, defaults, foreign keys, constraints, indexes, migrations, and ERD for the auth slice. |
+| [Groups, memberships, and invitations schema](docs/db/rbac-groups-invites-schema.md) | Tenant tables, membership and invitation constraints, indexes, profile/OTP changes, migration order, and ERD for Slice 2. |
 
 ## Run the backend
 

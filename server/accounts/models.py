@@ -41,6 +41,13 @@ class User(AbstractBaseUser, PermissionsMixin):
 
 class EmailOTP(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="otp_challenges")
+    invitation = models.ForeignKey(
+        "organizations.Invitation",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="otp_challenges",
+    )
     code_hash = models.CharField(max_length=256)
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField()
