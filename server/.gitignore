@@ -1,0 +1,17 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+
+# Secret material and generated key files
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+
+# Python development artifacts
+.venv/
+__pycache__/
+*.py[cod]
+*.sqlite3
