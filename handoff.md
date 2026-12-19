@@ -11,6 +11,7 @@ Phase: Slice 3 (`feat/livekit-meetings`), branch `feat/livekit-meetings`. Target
 - Slice 2 is complete. Feature commits `0af9fba`, `60969ee`, and `7d0cdc3` are on `feat/rbac-groups-invites`, pushed to origin, and merged into `dev` by merge commit `ddd7b25`.
 - Slice 2 includes organization-scoped groups/memberships/invitations and profiles, owner-to-super-admin data migration, invite-bound OTP signup and authenticated acceptance, hashed invite tokens, encrypted asynchronous per-invite email jobs, row-locked role/acceptance operations, pagination, audit entries, behavior tests, and dual-track docs indexed in README.
 - Slice 3 started from pushed `dev` at `391de1b` on `feat/livekit-meetings`. The initial route behavior tests failed on missing-route `404`s before implementation. Completed the `meetings` app in `server/meetings/`: tenant-scoped meeting/snapshot/capability/job models and migrations `0001_initial`/`0002_roomlifecyclejob_correlation_id`; meeting/list/detail/cancel/member-token/guest-token APIs; hashed guest capability links; room lifecycle worker and reconciler; pinned `livekit-api==2.0.1`; placeholder-only LiveKit settings in `server/.env.example`; behavior tests and feature/schema docs indexed in README.
+- Slice 3 feature commit `ac843c5` (`feat(meetings): add tenant scoped LiveKit meetings`) is committed on `feat/livekit-meetings`; it has not yet been pushed or merged into `dev`.
 
 ## Verified
 - Before implementation, the signup behavior test returned `404` because the route did not exist.
@@ -27,8 +28,8 @@ Phase: Slice 3 (`feat/livekit-meetings`), branch `feat/livekit-meetings`. Target
 - Secret ignore check confirms `server/.env`, `server/.env.local`, and `server/secrets/` are ignored, and `server/.env` is not tracked. Existing root `?? .gitignore` and `?? skills-lock.json` remain unmodified and unstaged.
 
 ## Remaining
-1. Review the final Slice 3 diff and confirm no edits touch `client/` or LiveKit Docker/server files. Recheck the server secret ignore rules before commit/push.
-2. Commit and push `feat/livekit-meetings`, merge it into `dev`, and push `dev`; never merge or push `main`.
+1. Push `feat/livekit-meetings` at `ac843c5` (plus this handoff update) to origin.
+2. Merge the feature branch into `dev` and push `dev`; never merge or push `main`.
 3. Slice 4 (`feat/integrations-jira-github-composio`) remains after Slice 3. Keep Composio limited to the non-AI config/health-check stub.
 4. Jira, authenticated GitHub, and LiveKit live API smoke checks need valid local configuration. The operator chose to continue while Jira and GitHub checks remain blocked; LiveKit config is also absent.
 
