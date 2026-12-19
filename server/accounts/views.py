@@ -10,7 +10,7 @@ from accounts.authentication import SignedBearerAuthentication
 from accounts.serializers import LoginSerializer, OnboardingProfileSerializer, SignupSerializer, VerifyEmailSerializer
 from accounts.services import access_token_for, login_with_password, start_signup, verify_signup_code
 from core.models import AuditLog
-from organizations.models import OnboardingProfile, Organization
+from organizations.models import Membership, OnboardingProfile, Organization
 from organizations.permissions import HasOrganizationTenant
 
 
@@ -42,12 +42,12 @@ class VerifyEmailView(APIView):
         serializer = VerifyEmailSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = verify_signup_code(request, **serializer.validated_data)
-        organization = Organization.objects.filter(owner_id=user.pk).first()
+        organization_id = user.memberships.filter(status=Membership.Status.ACTIVE).values_list("organization_id", flat=True).first()
         return Response({
             "access_token": access_token_for(user),
             "token_type": "Bearer",
             "expires_in": 1800,
-            "organization_id": str(organization.pk),
+            "organization_id": str(organization_id),
         })
 
 
@@ -76,7 +76,7 @@ class OnboardingProfileView(APIView):
 
     def get(self, request):
         profile = OnboardingProfile.objects.for_organization(request.organization_id).filter(
-            organization_id=request.organization_id,
+            user_id=request.user.pk,
         ).first()
         if profile is None:
             return Response({"detail": "Profile not found."}, status=status.HTTP_404_NOT_FOUND)
@@ -86,12 +86,12 @@ class OnboardingProfileView(APIView):
         with transaction.atomic():
             organization = Organization.objects.select_for_update().filter(
                 pk=request.organization_id,
-                owner_id=request.user.pk,
             ).first()
             if organization is None:
                 return Response({"detail": "Organization not found."}, status=status.HTTP_404_NOT_FOUND)
             profile = OnboardingProfile.objects.for_organization(request.organization_id).select_for_update().get(
                 organization_id=request.organization_id,
+                user_id=request.user.pk,
             )
             serializer = OnboardingProfileSerializer(profile, data=request.data, partial=True)
             serializer.is_valid(raise_exception=True)
