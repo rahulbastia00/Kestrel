@@ -9,6 +9,7 @@ Phase: Slice 2 (`feat/rbac-groups-invites`). Target outcome: add tenant-scoped g
 - Slice 1 handoff commit `72d616b` records delivery. `feat/auth-otp-onboarding` is pushed, merged into `dev`, and `origin/dev` is pushed at `72d616b`.
 - No migrations have been applied to the configured PostgreSQL database.
 - Slice 2 implementation is complete in the worktree. It includes organization-scoped groups/memberships/invitations and profile ownership by user/organization, owner-to-super-admin data migration, invite-bound OTP signup and authenticated existing-user acceptance, hashed invitation tokens, encrypted asynchronous per-invite email jobs, row-locked role/acceptance operations, pagination, and append-only audit entries. Added behavior tests and dual-track docs; root README indexes the new docs.
+- Feature commit `0af9fba` (`feat(orgs): add groups memberships and invitations`) is complete on `feat/rbac-groups-invites`. It includes the backend migrations/models/API/tests, Slice 2 docs and schema, README index, and auth schema cross-reference. It has not yet been pushed or merged to `dev`.
 
 ## Verified
 - Before implementation, the signup behavior test returned `404` because the route did not exist.
@@ -24,8 +25,8 @@ Phase: Slice 2 (`feat/rbac-groups-invites`). Target outcome: add tenant-scoped g
 - Secret ignore check confirms `server/.env`, `server/.env.local`, and `server/secrets/` are ignored, and `server/.env` is not tracked. Existing root `?? .gitignore` and `?? skills-lock.json` remain unmodified and unstaged.
 
 ## Remaining
-1. Review the final Slice 2 diff and verify all paths remain inside the authorized scope. Keep the pre-existing root `.gitignore` and `skills-lock.json` unstaged.
-2. Reconfirm the server secret ignore rules before committing. Commit and push Slice 2 on `feat/rbac-groups-invites`, merge it into `dev`, then push `dev`; never merge or push `main`.
+1. Push `feat/rbac-groups-invites` at `0af9fba` to `origin`.
+2. Merge the feature branch into `dev` and push `dev`; never merge or push `main`.
 3. Jira and authenticated GitHub smoke checks still need usable local configuration. The operator chose to continue while those checks remain blocked.
 
 Resume command: `git switch feat/rbac-groups-invites`.
