@@ -27,6 +27,7 @@ INSTALLED_APPS = [
     "rest_framework",
     "accounts",
     "organizations",
+    "meetings",
     "core",
     "notifications",
 ]
@@ -93,6 +94,12 @@ RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "")
 RESEND_FROM_EMAIL = os.environ.get("RESEND_FROM_EMAIL", "Kestrel <onboarding@rahulbastia.tech>")
 OTP_PEPPER = os.environ.get("OTP_PEPPER", SECRET_KEY)
 OUTBOX_FERNET_KEY = os.environ.get("OUTBOX_FERNET_KEY", "")
+LIVEKIT_URL = os.environ.get("LIVEKIT_URL", "")
+LIVEKIT_PUBLIC_URL = os.environ.get("LIVEKIT_PUBLIC_URL", LIVEKIT_URL)
+LIVEKIT_API_KEY = os.environ.get("LIVEKIT_API_KEY", "")
+LIVEKIT_API_SECRET = os.environ.get("LIVEKIT_API_SECRET", "")
+LIVEKIT_TOKEN_TTL_SECONDS = int(os.environ.get("LIVEKIT_TOKEN_TTL_SECONDS", "600"))
+APP_BASE_URL = os.environ.get("APP_BASE_URL", "http://localhost:3000").rstrip("/")
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
