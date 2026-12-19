@@ -2,7 +2,6 @@
 .env
 .env.*
 !.env.example
-!env.example
 
 # Secret material and generated key files
 *.pem
@@ -10,3 +9,9 @@
 *.p12
 *.pfx
 secrets/
+
+# Python development artifacts
+.venv/
+__pycache__/
+*.py[cod]
+*.sqlite3

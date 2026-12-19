@@ -1,31 +1,33 @@
 # Handoff
 
 ## Objective
-Phase: Slice 0 (`chore/backend-preflight`). Target outcome: establish a safe backend preflight branch, verify ignore coverage for credentials, inspect configuration, and run non-destructive PostgreSQL, Jira `/myself`, and GitHub `/user` plus repository-read checks without exposing secrets.
+Phase: Slice 1 (`feat/auth-otp-onboarding`). Target outcome: complete the Django/DRF/PostgreSQL scaffold, email/password signup, hashed and rate-limited OTP verification, tenant-scoped onboarding, asynchronous Resend delivery, audit logging, tests, and feature documentation.
 
 ## Completed
-- Branches created: `dev` from `main`, then `chore/backend-preflight` from `dev`.
-- Commit `d4b90c8` on `chore/backend-preflight` adds `server/.gitignore` and this handoff.
-- Pushed `chore/backend-preflight`, fast-forward merged it into `dev`, and pushed `dev`.
-- Added `server/.gitignore` for local env files, key material, and `secrets/`.
-- Read-only probes ran without printing credential values.
-- GitHub target repository is readable anonymously; authenticated `/user` and repository reads returned `401`.
-- No LiveKit references/configuration were found under `server/`.
-- No migrations created.
+- Slice 0 commits `d4b90c8` and `c9d1c1e` are on `chore/backend-preflight`, merged into `dev`, and pushed to `origin/dev` at `c9d1c1e`.
+- Created the Django project, accounts, organizations, core, and notifications apps on `feat/auth-otp-onboarding`.
+- Added initial migrations for accounts, organizations, audit logs, and the email outbox. No migrations have been applied to the configured PostgreSQL database.
+- Added auth and onboarding API behavior, signed bearer tokens, OTP hashing and rate limits, tenant-scoped profile permissions, the encrypted Resend outbox worker, and append-only audit logging.
+- Added API and database schema docs, README index, environment example, and a decision log.
+- No commits have been made on `feat/auth-otp-onboarding` yet.
 
 ## Verified
-- `git fetch origin` succeeded. Only `origin/main` exists; `dev` was created from current `main` (`61afc46`).
-- `git check-ignore -v` matched `server/.env`, `server/.env.local`, `server/local.pem`, `server/private.key`, and `server/secrets/token.json`.
-- A probe attempt with `python` failed because only `python3` is installed; the probe was rerun successfully with sanitized output.
-- PostgreSQL probe: `DRIVER_UNAVAILABLE`; neither `psql` nor a Python PostgreSQL driver is installed.
-- Jira `/myself`: not run because no Jira base URL is configured in `server/.env` or `server/env.example`.
-- GitHub `/user` and authenticated repository read: `HTTP_401`; anonymous repository read: `HTTP_200`.
-- LiveKit config: none found under `server/`.
-- Commit/push/merge workflow verified for this slice. Root `.gitignore` and `skills-lock.json` remain pre-existing untracked files and were not staged.
+- The signup behavior test returned `404` before the endpoint implementation.
+- `DJANGO_DEBUG=true DATABASE_URL=sqlite:///local.sqlite3 .venv/bin/python manage.py test --verbosity 1`: 16 tests passed on an isolated SQLite test database.
+- `DJANGO_DEBUG=true DATABASE_URL=sqlite:///local.sqlite3 .venv/bin/python manage.py check`: passed.
+- `DJANGO_DEBUG=true DATABASE_URL=sqlite:///local.sqlite3 .venv/bin/python manage.py makemigrations --check --dry-run`: no model drift.
+- A direct `SELECT 1` using the configured PostgreSQL `DATABASE_URL` succeeded after installing the driver in `server/.venv`.
+- The test runner found an existing remote `test_neondb`; it was left untouched. A separate unique temporary test database created during an earlier run was removed after Django teardown could not close its remaining session.
+- Jira `/myself` remains unverified because no Jira base URL is configured. Authenticated GitHub `/user` and repository reads returned `401`; anonymous repository read returned `200`.
+- Secret ignore checks matched `server/.env`, local env variants, key files, and `server/secrets/`. The `.env.example` remains trackable. Root `.gitignore` and `skills-lock.json` remain pre-existing untracked files and are not staged.
+- LiveKit configuration was not found under `server/`.
+- Two independent review tasks stalled and were interrupted. Their isolated test run passed on the earlier 14-test snapshot. The final 16-test snapshot passed in the primary checkout, but no independent model findings were returned.
 
 ## Remaining
-1. Resolve PostgreSQL tooling/driver and Jira base URL, then rerun those read-only checks.
-2. Replace or repair `GITHUB_TOKEN` in `server/.env` outside this transcript, then rerun authenticated `/user` and repository-read checks.
-3. Verify staged changes contain only this slice's intended files; keep pre-existing root `.gitignore` and `skills-lock.json` untracked.
-4. Continue implementation from `dev` on the next feature branch `feat/auth-otp-onboarding`; do not touch `main`.
-5. Resume command: `git switch dev && git switch -c feat/auth-otp-onboarding`.
+1. Finish the adversarial review, apply only verified fixes, and rerun the test and Django check commands.
+2. Review staged paths and secret-ignore coverage, commit all auth slice changes on `feat/auth-otp-onboarding`, and push that branch.
+3. Merge the feature branch into `dev` and push `dev`. Do not merge or push `main`.
+4. Start Slice 2 from updated `dev` on `feat/rbac-groups-invites`.
+5. Jira and authenticated GitHub smoke checks still need usable local configuration. The operator chose to continue while those checks remain blocked.
+
+Resume command: `git switch feat/auth-otp-onboarding`.
