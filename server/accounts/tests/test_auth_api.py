@@ -6,7 +6,7 @@ from django.test import TestCase, override_settings
 
 from accounts.models import EmailOTP, User
 from notifications.models import EmailDelivery
-from organizations.models import OnboardingProfile, Organization
+from organizations.models import Membership, OnboardingProfile, Organization
 
 
 class SignupBehaviorTests(TestCase):
@@ -112,7 +112,7 @@ class SignupBehaviorTests(TestCase):
         user = User.objects.get(email="verified@rahulbastia.tech")
         self.assertTrue(user.is_active)
         self.assertIsNotNone(user.email_verified_at)
-        self.assertTrue(Organization.objects.filter(owner_id=user.pk).exists())
+        self.assertTrue(Membership.objects.filter(user=user, role=Membership.Role.SUPER_ADMIN).exists())
         self.assertIsNotNone(EmailOTP.objects.get(user=user).consumed_at)
 
         repeat_verification = self.client.post(
@@ -181,5 +181,5 @@ class SignupBehaviorTests(TestCase):
             content_type="application/json",
         )
         self.assertEqual(response.status_code, 200)
-        organization = Organization.objects.get(owner__email=email)
+        organization = Organization.objects.get(memberships__user__email=email)
         return response.json()["access_token"], organization

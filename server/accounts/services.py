@@ -13,7 +13,7 @@ from rest_framework.exceptions import AuthenticationFailed, Throttled, Validatio
 from accounts.models import EmailOTP, User
 from core.models import AuditLog
 from notifications.outbox import enqueue_email
-from organizations.models import OnboardingProfile, Organization
+from organizations.models import Group, Invitation, Membership, OnboardingProfile, Organization
 
 OTP_LIFETIME = timedelta(minutes=10)
 OTP_REQUEST_WINDOW = timedelta(hours=1)
@@ -39,8 +39,16 @@ def _audit(request, *, actor, organization, action, target_type, target_id):
 
 
 @transaction.atomic
-def start_signup(request, *, email, password):
+def start_signup(request, *, email, password, invitation_id=None, organization_id=None, invite_token=None):
     email = _normalized_email(email)
+    invitation = None
+    if invitation_id:
+        invitation = Invitation.objects.select_for_update().filter(
+            pk=invitation_id, organization_id=organization_id, email=email,
+            status=Invitation.Status.PENDING, expires_at__gt=timezone.now(),
+        ).first()
+        if invitation is None or not check_password(invite_token or "", invitation.token_hash):
+            raise ValidationError({"invitation": "Invalid or expired invitation."})
     user, _ = User.objects.get_or_create(email=email, defaults={"is_active": False})
     user = User.objects.select_for_update().get(pk=user.pk)
     if user.is_active and user.email_verified_at:
@@ -61,6 +69,7 @@ def start_signup(request, *, email, password):
     code = f"{secrets.randbelow(1_000_000):06d}"
     challenge = EmailOTP.objects.create(
         user=user,
+        invitation=invitation,
         code_hash=make_password(f"{settings.OTP_PEPPER}:{code}"),
         expires_at=now + OTP_LIFETIME,
     )
@@ -77,7 +86,7 @@ def access_token_for(user):
     return signing.dumps({"user_id": user.pk}, salt="kestrel-access-v1", compress=True)
 
 
-def verify_signup_code(request, *, email, code):
+def verify_signup_code(request, *, email, code, invitation_id=None):
     email = _normalized_email(email)
     result = None
     with transaction.atomic():
@@ -89,7 +98,8 @@ def verify_signup_code(request, *, email, code):
                 .order_by("-created_at")
                 .first()
             )
-            if challenge is not None and not challenge.is_expired and challenge.attempts < OTP_ATTEMPT_LIMIT:
+            if (challenge is not None and (not invitation_id or str(challenge.invitation_id) == str(invitation_id))
+                    and not challenge.is_expired and challenge.attempts < OTP_ATTEMPT_LIMIT):
                 if check_password(f"{settings.OTP_PEPPER}:{code}", challenge.code_hash):
                     now = timezone.now()
                     challenge.consumed_at = now
@@ -97,14 +107,40 @@ def verify_signup_code(request, *, email, code):
                     user.is_active = True
                     user.email_verified_at = now
                     user.save(update_fields=["is_active", "email_verified_at"])
-                    organization, _ = Organization.objects.get_or_create(
-                        owner_id=user.pk,
-                        defaults={
-                            "name": f"{email.split('@', 1)[0]}'s Workspace",
-                            "status": Organization.Status.PENDING,
-                        },
+                    invitation = None
+                    if challenge.invitation_id:
+                        invitation = Invitation.objects.select_for_update().filter(
+                            pk=challenge.invitation_id, status=Invitation.Status.PENDING,
+                            expires_at__gt=now, email=email,
+                        ).first()
+                        if invitation is None:
+                            challenge.consumed_at = now
+                            challenge.save(update_fields=["consumed_at"])
+                            raise ValidationError({"detail": "Invalid or expired verification code."})
+                    if invitation is not None:
+                        organization = Organization.objects.select_for_update().get(pk=invitation.organization_id)
+                        membership, _ = Membership.objects.get_or_create(
+                            organization=organization, user=user,
+                            defaults={"role": Membership.Role.MEMBER},
+                        )
+                        if invitation.group_id:
+                            membership.groups.add(invitation.group_id)
+                        invitation.status = Invitation.Status.ACCEPTED
+                        invitation.accepted_at = now
+                        invitation.save(update_fields=["status", "accepted_at", "updated_at"])
+                    else:
+                        organization = Organization.objects.create(
+                            name=f"{email.split('@', 1)[0]}'s Workspace",
+                            status=Organization.Status.PENDING,
+                        )
+                        membership = Membership.objects.create(
+                            organization=organization, user=user, role=Membership.Role.SUPER_ADMIN,
+                        )
+                        for group_name in ("backend", "sales"):
+                            Group.objects.create(organization=organization, name=group_name)
+                    OnboardingProfile.objects.get_or_create(
+                        organization=organization, user=user,
                     )
-                    OnboardingProfile.objects.get_or_create(organization_id=organization.pk)
                     _audit(
                         request,
                         actor=user,

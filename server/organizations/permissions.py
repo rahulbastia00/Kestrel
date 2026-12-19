@@ -1,18 +1,24 @@
 from rest_framework.permissions import BasePermission
 
-from organizations.models import OnboardingProfile, Organization
+from organizations.models import Membership, OnboardingProfile
 
 
 class HasOrganizationTenant(BasePermission):
     def has_permission(self, request, view):
         if not request.user.is_authenticated:
             return False
-        organization_id = Organization.objects.filter(owner_id=request.user.pk).values_list("pk", flat=True).first()
-        if organization_id is None:
+        organization_id = request.headers.get("X-Organization-ID")
+        memberships = Membership.objects.filter(user_id=request.user.pk, status=Membership.Status.ACTIVE)
+        if organization_id:
+            memberships = memberships.for_organization(organization_id)
+        else:
+            ids = list(memberships.values_list("organization_id", flat=True)[:2])
+            if len(ids) != 1:
+                return False
+            organization_id = ids[0]
+        membership = memberships.select_related("organization").filter(organization_id=organization_id).first()
+        if membership is None:
             return False
-        profile_exists = OnboardingProfile.objects.for_organization(organization_id).filter(
-            organization_id=organization_id,
-        ).exists()
-        if profile_exists:
-            request.organization_id = organization_id
-        return profile_exists
+        request.organization_id = membership.organization_id
+        request.membership = membership
+        return True

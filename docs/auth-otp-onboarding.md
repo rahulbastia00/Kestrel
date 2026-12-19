@@ -4,7 +4,7 @@
 
 Kestrel verifies an email address before it activates an account. A signup request stores a password hash, a salted OTP hash, and an encrypted email payload. A separate worker sends the email through Resend.
 
-Each verified user owns one placeholder organization. The onboarding profile belongs to that organization. The API derives the organization from the signed-in user and does not accept an organization ID as an authorization choice.
+At the end of Slice 1, each verified user received one placeholder organization and an organization profile. Slice 2 replaces ownership with `Membership` and makes profiles per-user-per-organization. The API selects an organization through the authenticated membership, using `X-Organization-ID` when the user belongs to more than one organization; a query parameter cannot grant or change access.
 
 The login API returns a Django-signed bearer token that expires after 30 minutes. The token contains the user ID. Django signs it with `DJANGO_SECRET_KEY`.
 
@@ -14,7 +14,7 @@ The login API returns a Django-signed bearer token that expires after 30 minutes
 2. The server hashes the six-digit OTP with Django's password hasher and `OTP_PEPPER`. It stores the email body in `notifications.EmailDelivery` as Fernet ciphertext.
 3. The server returns `202 Accepted`. The response does not contain the OTP. A worker claims the outbox row and calls Resend with a 10-second timeout and an idempotency key.
 4. The worker retries network failures, `429`, and `5xx` responses with exponential backoff. Resend receives the same idempotency key and body on each retry.
-5. `POST /api/auth/verify-email` locks the user and OTP rows with `select_for_update()` inside `transaction.atomic()`. A valid code activates the account, records `email_verified_at`, creates the organization and profile, and appends an audit entry.
+5. `POST /api/auth/verify-email` locks the user and OTP rows with `select_for_update()` inside `transaction.atomic()`. A valid code activates the account, records `email_verified_at`, creates an organization, a `SUPER_ADMIN` membership, the default groups, a per-user profile, and an audit entry. Invite-bound verification accepts the locked invitation and joins its organization instead.
 6. `POST /api/auth/login` checks the email and password. It returns a signed bearer token only for a verified account.
 7. `GET` and `PATCH /api/onboarding/profile` scope profile access by the authenticated user's organization. The server sets `terms_accepted_at` when the user sends `terms_accepted: true`.
 
@@ -85,7 +85,7 @@ The API has no list endpoints in this slice. DRF's default page size is 25 for l
 
 ## Verification
 
-The auth and outbox suite has 16 passing Django behavior tests on an isolated SQLite test database. Django's system check passes, and `makemigrations --check --dry-run` reports no model drift. A direct PostgreSQL `SELECT 1` against `server/.env` succeeded.
+The Slice 1 auth and outbox suite had 16 passing Django behavior tests on an isolated SQLite test database. Slice 2 adds further coverage; see [RBAC and invitations](rbac-groups-invites.md). Django's system check passes, and `makemigrations --check --dry-run` reports no model drift. A direct PostgreSQL `SELECT 1` against `server/.env` succeeded during preflight.
 
 The tests cover hashed passwords and OTPs, encrypted outbox content, one-time verification, OTP request limits, login gating, tenant-scoped profile access, server-owned terms timestamps, Resend idempotency headers, retry backoff, and append-only audit records. The suite uses SQLite for isolation, so it does not prove PostgreSQL lock behavior.
 
@@ -95,7 +95,8 @@ The separate Slice 0 probes found no Jira base URL. GitHub `/user` and authentic
 
 - `accounts.User` stores email identity, a Django password hash, activation state, and email verification time.
 - `accounts.EmailOTP` stores a hashed code, expiry, attempt count, and consumption time.
-- `organizations.Organization` is the user's pending or active tenant.
-- `organizations.OnboardingProfile` stores the profile and server-stamped terms acceptance.
+- `organizations.Organization` is the pending or active tenant.
+- `organizations.Membership` associates users with organizations and provides `SUPER_ADMIN` or `MEMBER` roles.
+- `organizations.OnboardingProfile` stores a user's profile and server-stamped terms acceptance within an organization.
 - `notifications.EmailDelivery` stores an idempotent, encrypted asynchronous email job and its retry state.
 - `core.AuditLog` stores append-only organization actions with actor and request IDs.
