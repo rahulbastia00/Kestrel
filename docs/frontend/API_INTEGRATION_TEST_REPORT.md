@@ -1,0 +1,17 @@
+# API integration test report
+
+Date: 2026-12-21. The frontend was tested against the actual Django routes through the Next.js same-origin adapter. The Django process used an isolated SQLite file under `/tmp`, a local-only signing secret, and a generated test Fernet key. It had no email worker, external integration worker, or LiveKit worker. A synthetic `.invalid` address was used for signup; no real user or provider resource was created.
+
+| Endpoint | Method | Scenario | Expected | Actual | Result / blocker |
+| --- | --- | --- | --- | --- | --- |
+| `/api/auth/signup` | POST | Valid synthetic address and password | 202 generic confirmation, no OTP in response; pending address stays in a short-lived HttpOnly cookie | 202; frontend advanced to email-code form with address prefilled and no address in the URL | Pass. Outbox row stayed queued; no email worker ran. |
+| `/api/auth/verify-email` | POST | Well-formed but incorrect six-digit code | 400 and a clear recoverable error | 400; UI showed `Invalid or expired verification code.` | Pass. Live OTP success could not be verified because no controlled inbox/worker was configured. |
+| `/api/auth/login` | POST | Verified synthetic local account | 200; token kept server-side in HttpOnly cookie | 200; browser reached signed-in continuation; cookie was HttpOnly, SameSite=Lax | Pass. |
+| `/api/auth/login` | POST | Unknown synthetic account | 401, remain on form | 401; UI showed `Invalid email or password.` | Pass. Chrome logged the expected 401 network error; no uncaught JS exception occurred. |
+| `/api/auth/login` | POST | Verified account while a stale organization cookie is present | Clear old tenant context because login returns no organization ID | 200; response deleted the stale organization cookie | Pass. |
+| `/api/auth/login` | POST | Malformed email at frontend boundary | 400 without forwarding malformed data | 400 from Next.js route validation | Pass. |
+| `/api/auth/logout` | POST | Clear local frontend session | 200 and clear frontend cookies | 200; browser returned to `/login` | Pass. Django token is not revoked and expires after 30 minutes. |
+
+The Next.js handler forwards only the supported signup, verify-email, and login payload fields. It does not expose `access_token` to browser JavaScript. The backend returns no organization or role list at login, so multi-organization role routing is blocked by the existing contract. No backend code was changed.
+
+Separately, the existing Django suite passed all 48 tests using its isolated SQLite test database. Those behavior tests cover successful OTP verification, login, tenant isolation, invitation/RBAC behavior, meetings, and integrations; they do not replace live browser-to-email or external-service verification.

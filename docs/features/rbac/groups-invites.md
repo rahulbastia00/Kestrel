@@ -2,7 +2,9 @@
 
 ## Concepts and architecture
 
-An `Organization` is the tenant boundary. Users enter an organization through an active `Membership`, with either the `SUPER_ADMIN` or `MEMBER` role. Membership group assignments reference organization-owned groups. Newly verified, uninvited accounts receive a pending organization, a super-admin membership, and default `backend` and `sales` groups. An invited account joins the invitation's organization as a member.
+An `Organization` is the tenant boundary. Users enter an organization through an active `Membership`, with either the `SUPER_ADMIN` or `MEMBER` role. More than one active super-admin is supported, and a super-admin can promote another member by changing that membership role. The backend prevents demotion of the final active super-admin. Membership group assignments reference organization-owned groups. Newly verified, uninvited accounts receive a pending organization, a super-admin membership, and default `backend` and `sales` groups. An invited account joins the invitation's organization as a member.
+
+Organization roles are separate from Django's platform-level `is_superuser` field. The current API exposes organization-scoped actions only and has no platform administration API. Do not treat platform superusers as organization administrators or add platform UI without an implemented contract.
 
 Every organization API requires a signed bearer token and an active membership. A caller can select a tenant with `X-Organization-ID`; without it the server selects the only active membership and rejects ambiguous accounts. Client supplied query parameters never grant tenant access. All tenant list and lookup queries use `for_organization(organization_id)`, and all list routes paginate at 25 rows.
 

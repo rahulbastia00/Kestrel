@@ -73,6 +73,14 @@ The API has no list endpoints in this slice. DRF's default page size is 25 for l
 
 ## Edge cases and security
 
+### Frontend integration
+
+The frontend provides sign-up, email verification, and sign-in forms. It sends requests through same-origin Next.js route handlers, which call the Django endpoints using the server-only `KESTREL_API_URL` setting. The access token is stored in an HttpOnly, SameSite=Lax cookie by the Next.js layer and is not returned to browser JavaScript. Local sign-out clears that cookie; it does not revoke the Django token.
+
+There is no resend-code endpoint. The UI does not claim to resend an OTP. There is also no password reset endpoint in this backend slice.
+
+The verify response includes `organization_id`, while login returns only the token and expiry. No endpoint lists a user's organizations or roles. The current frontend stops at a signed-in continuation page; it cannot choose the right organization or route a multi-organization user by role. A backend contract change is required before that behavior can be implemented safely.
+
 - Signup does not expose an OTP or account-existence result.
 - OTP requests expire after ten minutes. The database stores only a password hash of the code.
 - OTP verification increments the attempt counter even when the API returns an error. The transaction commits that counter before returning the error.

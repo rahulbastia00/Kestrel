@@ -2,12 +2,14 @@
 
 This directory is the canonical home for project documentation across the frontend, backend, database, API, product features, and design.
 
+See [Product](PRODUCT.md) for confirmed product facts and the current RBAC boundaries.
+
 - [Architecture](architecture/): system and application layer responsibilities.
 - [API](api/): verified endpoint contracts and implementation references.
 - [Database](database/): schema and relationship notes for backend models.
 - [Features](features/): one cross-layer guide for each product feature.
 - [Design](design/): authoritative frontend design reference.
-- [Frontend](frontend/): audit, implementation sequence, setup, verification, and review records.
+- [Frontend](frontend/): audit, implementation sequence, setup, verification, and review records. Start with [setup](frontend/FRONTEND_SETUP.md), [audit](frontend/FRONTEND_AUDIT.md), and [implementation plan](frontend/FRONTEND_IMPLEMENTATION_PLAN.md). Verification reports live in [API integration](frontend/API_INTEGRATION_TEST_REPORT.md) and [browser testing](frontend/BROWSER_TEST_REPORT.md).
 - [Decisions](decisions/): architecture decision records.
 
 ## Canonical design reference

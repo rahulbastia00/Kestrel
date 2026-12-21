@@ -22,4 +22,4 @@ Paths below are relative to `/api`. Methods and authorization were verified in D
 | POST | `/organizations/integrations/{connection_id}/probe` | Super-admin | Queue GitHub/Jira probe; Composio returns a configuration-only error. |
 | DELETE | `/organizations/integrations/{connection_id}` | Super-admin | Disable connection and clear saved credential ciphertext; returns 204. |
 
-No refresh, logout, websocket, or API schema endpoint is declared in `server/`.
+No refresh, revoke/logout, user organization-discovery, role-discovery, websocket, or API schema endpoint is declared in `server/`. Organization roles are `SUPER_ADMIN` and `MEMBER`; do not invent a separate administrator role.

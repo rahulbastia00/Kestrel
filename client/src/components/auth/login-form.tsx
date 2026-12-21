@@ -1,0 +1,58 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
+import { AuthFrame } from "@/components/auth/auth-frame";
+import { submitAuth } from "@/lib/auth/submit";
+
+export function LoginForm() {
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    setPending(true);
+    setError("");
+
+    const form = new FormData(event.currentTarget);
+    const result = await submitAuth("login", {
+      email: String(form.get("email") ?? "").trim(),
+      password: String(form.get("password") ?? ""),
+    });
+
+    setPending(false);
+    if (!result.ok) {
+      setError(result.message);
+      return;
+    }
+
+    router.push("/auth/complete");
+    router.refresh();
+  }
+
+  return (
+    <AuthFrame
+      title="Welcome back"
+      description="Sign in to continue to your Kestrel account."
+      footer={<>New to Kestrel? <Link href="/signup">Create an account</Link></>}
+    >
+      <form className="auth-form" onSubmit={handleSubmit}>
+        <label className="field">
+          <span>Email address</span>
+          <input autoComplete="email" autoFocus name="email" type="email" required maxLength={254} />
+        </label>
+        <label className="field">
+          <span>Password</span>
+          <input autoComplete="current-password" name="password" type="password" required maxLength={128} />
+        </label>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <button className="primary-button" type="submit" disabled={pending} aria-busy={pending}>
+          {pending ? "Signing in…" : "Sign in"}
+        </button>
+      </form>
+    </AuthFrame>
+  );
+}
