@@ -38,7 +38,7 @@ Run one queue pass with `python manage.py process_integration_probes`, or use `-
 
 ## Models
 
-`IntegrationConnection` stores tenant, provider, enabled state, health, provider endpoint/account/repository references, encrypted credential ciphertext, last probe timestamp/error code, and timestamps. `IntegrationProbeJob` stores tenant/connection references, unique idempotency key, state, retry timing/attempts, safe error code, optional correlation ID, and timestamps. Full database structure is specified in [the schema guide](db/integrations-jira-github-composio-schema.md).
+`IntegrationConnection` stores tenant, provider, enabled state, health, provider endpoint/account/repository references, encrypted credential ciphertext, last probe timestamp/error code, and timestamps. `IntegrationProbeJob` stores tenant/connection references, unique idempotency key, state, retry timing/attempts, safe error code, optional correlation ID, and timestamps. Full database structure is specified in [the schema guide](../../database/integrations-jira-github-composio-schema.md).
 
 ## Verification
 

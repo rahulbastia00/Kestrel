@@ -81,4 +81,4 @@ Behavior tests cover missing-route red tests, organization membership ACLs, meet
 - `MeetingGuestCapability`: guest name/email, password-hashed capability token, expiry, and revocation timestamp.
 - `RoomLifecycleJob`: idempotent asynchronous create/delete job, retries, and correlation ID.
 
-See the [meeting schema specification](db/livekit-meetings-schema.md) for exact fields, constraints, indexes, migration order, and ERD.
+See the [meeting schema specification](../../database/livekit-meetings-schema.md) for exact fields, constraints, indexes, migration order, and ERD.

@@ -85,7 +85,7 @@ The API has no list endpoints in this slice. DRF's default page size is 25 for l
 
 ## Verification
 
-The Slice 1 auth and outbox suite had 16 passing Django behavior tests on an isolated SQLite test database. Slice 2 adds further coverage; see [RBAC and invitations](rbac-groups-invites.md). Django's system check passes, and `makemigrations --check --dry-run` reports no model drift. A direct PostgreSQL `SELECT 1` against `server/.env` succeeded during preflight.
+The Slice 1 auth and outbox suite had 16 passing Django behavior tests on an isolated SQLite test database. Slice 2 adds further coverage; see [RBAC and invitations](../rbac/groups-invites.md). Django's system check passes, and `makemigrations --check --dry-run` reports no model drift. A direct PostgreSQL `SELECT 1` against `server/.env` succeeded during preflight.
 
 The tests cover hashed passwords and OTPs, encrypted outbox content, one-time verification, OTP request limits, login gating, tenant-scoped profile access, server-owned terms timestamps, Resend idempotency headers, retry backoff, and append-only audit records. The suite uses SQLite for isolation, so it does not prove PostgreSQL lock behavior.
 

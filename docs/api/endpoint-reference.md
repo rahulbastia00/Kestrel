@@ -1,0 +1,25 @@
+# Endpoint reference
+
+Paths below are relative to `/api`. Methods and authorization were verified in Django URL declarations and view classes. Request and response fields are documented in the linked feature guides and serializers.
+
+| Method | Path | Access | Behavior |
+| --- | --- | --- | --- |
+| POST | `/auth/signup` | Public, throttled | Start signup, return 202 generic confirmation, queue verification email. |
+| POST | `/auth/verify-email` | Public, throttled | Verify six-digit OTP; returns bearer token, expiry, organization ID. Invite-bound fields are supported. |
+| POST | `/auth/login` | Public, throttled | Password login; returns bearer token and expiry. |
+| GET, PATCH | `/onboarding/profile` | Bearer and active organization membership | Read/update current user's organization profile. |
+| GET, POST | `/organizations/groups` | Bearer and active organization membership; create is super-admin only | List paginated groups or create a group. |
+| GET, POST | `/organizations/invites` | Bearer and active organization membership; create is super-admin only | List paginated invitations or submit a batch. |
+| GET | `/organizations/memberships` | Bearer and active organization membership | List paginated tenant memberships. |
+| PATCH | `/organizations/memberships/{membership_id}/role` | Super-admin | Change a tenant membership role, subject to retaining an active super-admin. |
+| POST | `/invites/accept` | Bearer | Accept a valid invitation for the authenticated user's email. |
+| GET, POST | `/organizations/meetings` | Bearer and active organization membership | List paginated meetings or create a meeting and participant snapshots. |
+| GET | `/organizations/meetings/{meeting_id}` | Bearer and active organization membership | Read a tenant meeting. |
+| POST | `/organizations/meetings/{meeting_id}/cancel` | Bearer; creator or super-admin | Cancel an eligible meeting. |
+| POST | `/organizations/meetings/{meeting_id}/room-token` | Bearer and active organization membership | Mint a short-lived member room token for an eligible participant. |
+| POST | `/meetings/guest-room-token` | Public capability flow | Validate guest capability and mint a short-lived guest room token. |
+| GET, POST | `/organizations/integrations` | Super-admin | List paginated integration records or save a connection/configuration. |
+| POST | `/organizations/integrations/{connection_id}/probe` | Super-admin | Queue GitHub/Jira probe; Composio returns a configuration-only error. |
+| DELETE | `/organizations/integrations/{connection_id}` | Super-admin | Disable connection and clear saved credential ciphertext; returns 204. |
+
+No refresh, logout, websocket, or API schema endpoint is declared in `server/`.

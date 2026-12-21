@@ -1,0 +1,24 @@
+# API contracts
+
+The backend source is authoritative for runtime behavior. Route declarations live in each Django app's `urls.py`; serializers define accepted and emitted fields; views enforce authentication, tenant selection, and permissions. This summary was checked against those files on 2026-12-21. It does not replace the canonical feature guides.
+
+## Common behavior
+
+- API prefix: `/api/`. Current routes do not use trailing slashes.
+- Body format: JSON for requests and responses where a body is present.
+- Authentication: signed bearer token in `Authorization: Bearer <token>`; 30-minute expiry. No refresh or revoke endpoint exists.
+- Tenant selection: authenticated organization routes use `X-Organization-ID` when membership is ambiguous. The backend validates membership and scopes queries.
+- Errors: DRF validation objects or a `detail` field, with HTTP status codes. Frontend code must tolerate field-keyed validation arrays and safe detail responses.
+- Pagination: organization lists use page-number pagination, default page size 25, returning `count`, `next`, `previous`, and `results`.
+- Correlation: the server returns `X-Correlation-ID` on responses.
+
+## Source references
+
+| Contract area | Routes and serializer/view source |
+| --- | --- |
+| Auth and profile | `server/accounts/urls.py`, `serializers.py`, `views.py`, `authentication.py` |
+| Groups, memberships, invitations | `server/organizations/urls.py`, `serializers.py`, `views.py`, `permissions.py` |
+| Meetings | `server/meetings/urls.py`, `serializers.py`, `views.py` |
+| Integrations | `server/integrations/urls.py`, `serializers.py`, `views.py` |
+
+The route summary is in [endpoint-reference.md](endpoint-reference.md). Cross-layer behavior lives in [feature guides](../README.md#feature-guides).

@@ -60,4 +60,4 @@ The test suite covers unauthenticated access, organization isolation, invite bat
 - `EmailDelivery`: encrypted asynchronous message with a unique idempotency key and retry state.
 - `AuditLog`: append-only record of tenant actions.
 
-See the [Slice 2 schema specification](db/rbac-groups-invites-schema.md) for exact columns, constraints, indexes, and migration order.
+See the [Slice 2 schema specification](../../database/rbac-groups-invites-schema.md) for exact columns, constraints, indexes, and migration order.
