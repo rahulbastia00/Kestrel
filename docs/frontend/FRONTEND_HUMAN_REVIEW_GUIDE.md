@@ -18,6 +18,7 @@ The only worktrees are `/home/rahul-bastia/Desktop/Kestrel` (`dev`) and the pre-
 | --- | --- | --- |
 | `1beaa31` | `docs: audit frontend and organize project guides` | Root `.gitignore`, root `README.md`, `docs/README.md`, API and architecture guides, moved feature and database documents, and initial frontend audit/plan. Kept the local handoff file ignored. |
 | `3c5fa52` | `feat(frontend): add API-backed authentication experience` | Added the Next.js app, auth routes/components/API adapter/tests, product facts, updated architecture and feature docs, setup instructions, and API/browser test reports. |
+| `ec77a47` | `docs(frontend): add human review guide` | Added this review guide and updated `docs/README.md` to link it and record the resolved design decision. |
 | `9852dad` | `docs: remove conflicting client design reference` | Deleted only the 314-line conflicting `client/docs/DESIGN.md` from the existing second worktree. The authoritative `docs/design/DESIGN.md` in the primary checkout was not changed. |
 
 ## Recommended review sequence
@@ -91,4 +92,4 @@ Known limitations: the current backend login response does not provide organizat
 
 ## Current integration state
 
-`dev` contains `3c5fa52` and is locally two commits ahead of `origin/dev`; no push was made. `main` is unchanged. The primary worktree is clean after this guide is committed. The separate pre-existing worktree remains available on `feat/frontend-foundation` and was not removed.
+`dev` contains `3c5fa52`; the documentation commits and later guide corrections are also present in the current `dev` history. No push was made. `main` is unchanged. The primary worktree is clean after this guide is committed. The separate pre-existing worktree remains available on `feat/frontend-foundation` and was not removed.
