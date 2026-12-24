@@ -28,6 +28,8 @@ All endpoints return JSON. Authenticated organization endpoints take `X-Organiza
 
 Signup for invite-bound onboarding takes the same three invitation fields alongside email and password. `POST /api/auth/verify-email` accepts the invitation ID so the user can verify the matching OTP challenge. The server returns the joined organization ID on success.
 
+Invitation emails link to `settings.APP_BASE_URL` as `/invite?invitation_id=<invitation-uuid>&organization_id=<organization-uuid>&token=<raw-token>`, using URL-encoded query parameters. This carries the exact context required by `POST /api/invites/accept` and invite-bound signup without exposing the raw token in any API response. The frontend `/invite` route asks unauthenticated visitors to sign in or sign up with the invitation preserved, and authenticated users confirm acceptance before selecting the joined organization.
+
 ## Edge cases and security
 
 - Organization membership is checked before any group, invite, membership, or profile lookup. An ID from another organization does not reveal the record.

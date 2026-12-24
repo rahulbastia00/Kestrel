@@ -9,6 +9,7 @@ The backend source is authoritative for runtime behavior. Route declarations liv
 - Authentication: signed bearer token in `Authorization: Bearer <token>`; 30-minute expiry. No refresh or revoke endpoint exists.
 - Tenant selection: authenticated organization routes use `X-Organization-ID` when membership is ambiguous. The backend validates membership and scopes queries.
 - Login does not return organization memberships or roles. After login, authenticated clients discover the user's active organizations and roles with `GET /api/auth/me`, then send `X-Organization-ID` for tenant-scoped requests. The frontend selects an organization only from backend-returned active memberships; multi-organization users choose explicitly when no valid tenant cookie exists.
+- Invitation emails use `APP_BASE_URL` and link to `/invite` with `invitation_id`, `organization_id`, and `token` query parameters. Raw invite tokens are never included in API responses; authenticated acceptance posts those fields to `POST /api/invites/accept`.
 - Errors: DRF validation objects or a `detail` field, with HTTP status codes. Frontend code must tolerate field-keyed validation arrays and safe detail responses.
 - Pagination: organization lists use page-number pagination, default page size 25, returning `count`, `next`, `previous`, and `results`.
 - Correlation: the server returns `X-Correlation-ID` on responses.

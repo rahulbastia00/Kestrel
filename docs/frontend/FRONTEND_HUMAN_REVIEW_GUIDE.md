@@ -90,6 +90,8 @@ The following files were added or modified by the two commits currently integrat
 
 Known limitations: the legacy 2026-12-21 authentication slice had no organization discovery endpoint or role-discovery contract. The 2026-12-24 `feat/workspace-auth-foundation` slice adds `GET /api/auth/me` and `POST /api/auth/resend-otp`, plus the workspace shell, organization chooser, onboarding, and resend UX; see [WORKSPACE_AUTH_FOUNDATION_REPORT.md](WORKSPACE_AUTH_FOUNDATION_REPORT.md). External email worker/inbox delivery, LiveKit meetings, integrations, analytics, and notifications remain unverified or outside that slice. Logout clears local browser cookies; the backend has no token revoke endpoint, so an issued token remains valid until expiry.
 
+The 2026-12-24 `feat/organization-rbac` slice adds protected Members, Groups, and Invitations pages, invitation acceptance at `/invite`, safe login `next` returns, pagination forwarding, and responsive management styles. It updates invitation link generation to use `APP_BASE_URL` plus the accepted invitation context. See [ORGANIZATION_RBAC_REPORT.md](ORGANIZATION_RBAC_REPORT.md) for review sequence, tests, browser evidence, and scope limits.
+
 ## Current integration state
 
 `dev` contains `3c5fa52`; the documentation commits and later guide corrections are also present in the current `dev` history. No push was made. `main` is unchanged. The primary worktree is clean after this guide is committed. The separate pre-existing worktree remains available on `feat/frontend-foundation` and was not removed.

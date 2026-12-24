@@ -44,6 +44,16 @@ async function handle(request: Request, context: { params: Promise<{ path: strin
   if (!token) return NextResponse.json({ detail: "Sign in to continue." }, { status: 401 });
   const organizationId = cookieStore.get(ORGANIZATION_COOKIE)?.value ?? null;
 
+  const requestUrl = new URL(request.url);
+  const page = requestUrl.searchParams.get("page");
+  let query = "";
+  if (page !== null) {
+    if (!/^[1-9]\d*$/.test(page) || page.length > 6) {
+      return NextResponse.json({ detail: "The requested page is invalid." }, { status: 400 });
+    }
+    query = `?page=${page}`;
+  }
+
   let body: unknown;
   if (method !== "GET" && method !== "DELETE") {
     const contentType = request.headers.get("content-type") ?? "";
@@ -56,7 +66,7 @@ async function handle(request: Request, context: { params: Promise<{ path: strin
     }
   }
 
-  const result = await callBackend<unknown>(`/api/${path}`, {
+  const result = await callBackend<unknown>(`/api/${path}${query}`, {
     method,
     token,
     organizationId,

@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 from django.contrib.auth.hashers import make_password
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from accounts.models import User
@@ -59,6 +59,32 @@ class OrganizationAccessTests(TestCase):
         )
         self.assertEqual(repeat.json()["results"][0]["status"], "ALREADY_INVITED")
         self.assertEqual(EmailDelivery.objects.filter(organization=self.org).count(), 2)
+
+    @override_settings(APP_BASE_URL="http://localhost:3010")
+    @patch("organizations.views.enqueue_email")
+    def test_invite_email_contains_the_acceptance_context_without_returning_the_token(self, enqueue_email):
+        from types import SimpleNamespace
+
+        enqueue_email.return_value = SimpleNamespace(status="PENDING")
+
+        response = self.client.post(
+            "/api/organizations/invites",
+            {"emails": ["new-member@example.com"]},
+            content_type="application/json", **self.auth,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        result = response.json()["results"][0]
+        self.assertEqual(result["status"], "QUEUED")
+        self.assertNotIn("token", result)
+        invitation_id = result["invitation_id"]
+        html = enqueue_email.call_args.kwargs["html"]
+        self.assertIn(
+            f"http://localhost:3010/invite?invitation_id={invitation_id}&"
+            f"organization_id={self.org.pk}&token=",
+            html,
+        )
+        self.assertEqual(enqueue_email.call_args.kwargs["recipient"], "new-member@example.com")
 
     def test_admin_can_create_and_list_only_organization_groups(self):
         created = self.client.post(
@@ -141,6 +167,97 @@ class OrganizationAccessTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.owner_membership.refresh_from_db()
         self.assertEqual(self.owner_membership.role, Membership.Role.SUPER_ADMIN)
+
+    def test_super_admin_can_promote_and_demote_another_member_with_audit(self):
+        member = User.objects.create_user(email="promote@example.com", password="Strong-password-123", is_active=True)
+        member.email_verified_at = timezone.now()
+        member.save(update_fields=["email_verified_at"])
+        membership = Membership.objects.create(organization=self.org, user=member, role=Membership.Role.MEMBER)
+
+        promoted = self.client.patch(
+            f"/api/organizations/memberships/{membership.pk}/role",
+            {"role": "SUPER_ADMIN"}, content_type="application/json", **self.auth,
+        )
+        self.assertEqual(promoted.status_code, 200)
+        self.assertEqual(promoted.json(), {"id": str(membership.pk), "role": "SUPER_ADMIN"})
+        membership.refresh_from_db()
+        self.assertEqual(membership.role, Membership.Role.SUPER_ADMIN)
+
+        demoted = self.client.patch(
+            f"/api/organizations/memberships/{membership.pk}/role",
+            {"role": "MEMBER"}, content_type="application/json", **self.auth,
+        )
+        self.assertEqual(demoted.status_code, 200)
+        self.assertEqual(demoted.json()["role"], "MEMBER")
+        self.assertEqual(
+            AuditLog.objects.for_organization(self.org.pk).filter(action="membership.role_changed").count(),
+            2,
+        )
+
+    def test_member_can_list_tenant_records_but_cannot_mutate_rbac(self):
+        member = User.objects.create_user(email="reader@example.com", password="Strong-password-123", is_active=True)
+        member.email_verified_at = timezone.now()
+        member.save(update_fields=["email_verified_at"])
+        member_membership = Membership.objects.create(
+            organization=self.org, user=member, role=Membership.Role.MEMBER,
+        )
+        member_auth = {
+            "HTTP_AUTHORIZATION": f"Bearer {access_token_for(member)}",
+            "HTTP_X_ORGANIZATION_ID": str(self.org.pk),
+        }
+
+        for route in ("/api/organizations/groups", "/api/organizations/memberships", "/api/organizations/invites"):
+            self.assertEqual(self.client.get(route, **member_auth).status_code, 200)
+        self.assertEqual(
+            self.client.post(
+                "/api/organizations/groups", {"name": "forbidden"},
+                content_type="application/json", **member_auth,
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.patch(
+                f"/api/organizations/memberships/{member_membership.pk}/role",
+                {"role": "SUPER_ADMIN"}, content_type="application/json", **member_auth,
+            ).status_code,
+            403,
+        )
+
+    def test_invitation_acceptance_is_bound_to_email_and_single_use(self):
+        token = "bound-single-use-token"
+        invitation = Invitation.objects.create(
+            organization=self.org, email="invited@example.com", token_hash=make_password(token),
+            created_by=self.owner_membership, expires_at=timezone.now() + timedelta(days=1),
+        )
+        body = {
+            "invitation_id": str(invitation.pk),
+            "organization_id": str(self.org.pk),
+            "invite_token": token,
+        }
+        other = User.objects.create_user(email="other@example.com", password="Strong-password-123", is_active=True)
+        other.email_verified_at = timezone.now()
+        other.save(update_fields=["email_verified_at"])
+        wrong_account = self.client.post(
+            "/api/invites/accept", body, content_type="application/json",
+            HTTP_AUTHORIZATION=f"Bearer {access_token_for(other)}",
+        )
+        self.assertEqual(wrong_account.status_code, 400)
+        invitation.refresh_from_db()
+        self.assertEqual(invitation.status, Invitation.Status.PENDING)
+
+        invited = User.objects.create_user(email="invited@example.com", password="Strong-password-123", is_active=True)
+        invited.email_verified_at = timezone.now()
+        invited.save(update_fields=["email_verified_at"])
+        invited_auth = {"HTTP_AUTHORIZATION": f"Bearer {access_token_for(invited)}"}
+        accepted = self.client.post(
+            "/api/invites/accept", body, content_type="application/json", **invited_auth,
+        )
+        self.assertEqual(accepted.status_code, 201)
+        reused = self.client.post(
+            "/api/invites/accept", body, content_type="application/json", **invited_auth,
+        )
+        self.assertEqual(reused.status_code, 400)
+        self.assertEqual(Membership.objects.filter(organization=self.org, user=invited).count(), 1)
 
     def test_existing_user_accepts_only_valid_hashed_invite_and_is_added_once(self):
         invitee = User.objects.create_user(email="join@example.com", password="Strong-password-123", is_active=True)
