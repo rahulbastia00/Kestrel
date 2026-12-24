@@ -33,6 +33,13 @@ Base: `dev`. Audit: [FRONTEND_AUDIT.md](FRONTEND_AUDIT.md). All application sour
 - **Checks:** 61 Django tests pass on isolated SQLite, including invite link/tenant binding, role-change authorization/audit, and last-super-admin protection; system check and migration drift check pass. Frontend lint, typecheck, 27 Vitest tests across 3 files, and production build pass. Chrome DevTools verified super-admin and member flows, invite acceptance, role-change denial, read-only member views, and 390px mobile layout with no horizontal overflow.
 - **Unavailable controls:** The backend has no group rename/archive/delete, invite revoke/resend, membership suspend/remove, or organization settings routes, so the UI does not expose those actions.
 
+
+## Slice 3b: Application shell, dashboard, profile
+
+- **Branch:** `feat/app-shell-profile`.
+- **Status:** Implemented and automated checks passing; backend gap report added. Merge target is local `dev` only.
+- **Scope:** Collapsible icon-rail shell, reusable breadcrumb header, profile menu and routes, optional safe avatar, dynamic setup checklist, real-data dashboard activity chart/calendar/stats, and real instant/scheduled meeting entry points. Details: [APP_SHELL_DASHBOARD_PROFILE_REPORT.md](APP_SHELL_DASHBOARD_PROFILE_REPORT.md).
+
 ## Slice 4: Meetings
 
 - **Branch:** `feat/frontend-meetings`.

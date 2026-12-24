@@ -3,7 +3,15 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-export function LogoutButton({ className = "text-button" }: { className?: string }) {
+export function LogoutButton({
+  className = "text-button",
+  label = "Sign out",
+  role,
+}: {
+  className?: string;
+  label?: string;
+  role?: "menuitem";
+}) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -30,9 +38,10 @@ export function LogoutButton({ className = "text-button" }: { className?: string
         disabled={pending}
         aria-busy={pending}
         onClick={logout}
+        role={role}
         type="button"
       >
-        {pending ? "Signing out…" : "Sign out"}
+        {pending ? "Signing out…" : label}
       </button>
       {error && (
         <span className="inline-error" role="alert">
