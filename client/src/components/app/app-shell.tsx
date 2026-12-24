@@ -19,6 +19,9 @@ type NavItem = { href: string; label: string; icon: IconName };
 
 const navigation: NavItem[] = [
   { href: "/workspace", label: "Dashboard", icon: "dashboard" },
+  { href: "/members", label: "Members", icon: "users" },
+  { href: "/groups", label: "Groups", icon: "groups" },
+  { href: "/invites", label: "Invitations", icon: "mail" },
   { href: "/onboarding", label: "Profile setup", icon: "profile" },
 ];
 

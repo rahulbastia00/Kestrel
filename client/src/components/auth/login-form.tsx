@@ -4,9 +4,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { AuthFrame } from "@/components/auth/auth-frame";
+import { safeNextPath } from "@/lib/auth/next-path";
 import { submitAuth } from "@/lib/auth/submit";
 
-export function LoginForm() {
+function signupHref(nextPath?: string | null): string {
+  const safe = safeNextPath(nextPath);
+  if (safe?.startsWith("/invite?")) return `/signup?${safe.slice("/invite?".length)}`;
+  return "/signup";
+}
+
+export function LoginForm({ nextPath }: { nextPath?: string | null }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -29,7 +36,7 @@ export function LoginForm() {
       return;
     }
 
-    router.push("/workspace");
+    router.push(safeNextPath(nextPath) ?? "/workspace");
     router.refresh();
   }
 
@@ -37,7 +44,7 @@ export function LoginForm() {
     <AuthFrame
       title="Welcome back"
       description="Sign in to continue to your Kestrel account."
-      footer={<>New to Kestrel? <Link href="/signup">Create an account</Link></>}
+      footer={<>New to Kestrel? <Link href={signupHref(nextPath)}>Create an account</Link></>}
     >
       <form className="auth-form" onSubmit={handleSubmit}>
         <label className="field">

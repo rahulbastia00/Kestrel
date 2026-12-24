@@ -19,3 +19,16 @@ Desktop and mobile login screenshots were captured and visually reviewed during 
 ## 2026-12-24 addendum: workspace authentication foundation
 
 The later slice was verified with Chrome DevTools against Next.js production on `127.0.0.1:3010` and an isolated Django API on `127.0.0.1:8010`. Verified signup, OTP verification using the local encrypted outbox, onboarding completion, workspace dashboard, mobile drawer at 390 × 844 (no horizontal overflow), sign-out, unauthenticated workspace redirect, resend OTP countdown/remaining count/success state, multi-organization chooser and organization switching, and chooser sign-out. See [WORKSPACE_AUTH_FOUNDATION_REPORT.md](WORKSPACE_AUTH_FOUNDATION_REPORT.md) for full evidence and limitations.
+
+## 2026-12-24 addendum: organization and RBAC management
+
+Chrome DevTools verified the `feat/organization-rbac` slice with synthetic accounts on the same isolated Django/Next production setup:
+
+- **Super admin groups:** `/groups` listed seeded groups, created `Design` through the form, showed the success status, and displayed the backend duplicate-name error on a repeat submission.
+- **Members and roles:** `/members` listed tenant members, promoted and demoted a member, and refreshed the shell when the signed-in user's own role changed. Attempting to demote the last active super admin displayed `An organization must retain an active super admin.` without changing the row.
+- **Invitations:** `/invites` sent an invitation into the named group, showed `1 invitation queued`, then displayed `1 address was already invited` for a normalized duplicate email; the listing showed the invitation as queued/pending and later accepted after browser acceptance.
+- **Invitation acceptance:** a guest opened the generated `/invite?...` link, saw sign-in and signup actions preserving the invitation, signed in through `/login?next=...`, confirmed acceptance, selected the joined organization, and was routed to `/onboarding` because the profile was incomplete. Completing the profile reached `/workspace`; the member then saw accepted status in the invitations list and read-only Members/Groups/Invitations pages.
+- **Mobile:** with Chrome mobile emulation at 390 × 844, `/members`, `/groups`, and `/invites` had document `scrollWidth` equal to `innerWidth` (390). The off-canvas sidebar was visibility-hidden and non-focusable when closed, opened to 310px with a backdrop and `aria-expanded="true"`, and closed on navigation.
+- **Console/errors:** no unexpected client exceptions were observed; deliberate denied role changes and duplicate/unsupported requests returned expected JSON errors.
+
+No external email delivery, provider workers, or LiveKit services were used. See [ORGANIZATION_RBAC_REPORT.md](ORGANIZATION_RBAC_REPORT.md).

@@ -177,4 +177,41 @@ describe("LoginForm", () => {
     expect(screen.getByRole("button", { name: "Resend limit reached" })).toBeDisabled();
     expect(screen.getByText(/No resends remaining/)).toBeInTheDocument();
   });
+
+  it("returns to a safe internal next path after login and preserves invitation signup", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ authenticated: true, expires_in: 1800 }),
+    }));
+    const nextPath =
+      "/invite?invitation_id=11111111-1111-4111-8111-111111111111&organization_id=22222222-2222-4222-8222-222222222222&token=abc";
+
+    render(<LoginForm nextPath={nextPath} />);
+    expect(screen.getByRole("link", { name: "Create an account" })).toHaveAttribute(
+      "href",
+      "/signup?invitation_id=11111111-1111-4111-8111-111111111111&organization_id=22222222-2222-4222-8222-222222222222&token=abc",
+    );
+    fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "invitee@example.com" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "correct horse battery staple" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith(nextPath));
+  });
+
+  it("ignores unsafe next paths after login", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ authenticated: true, expires_in: 1800 }),
+    }));
+
+    render(<LoginForm nextPath="//evil.example/steal" />);
+    fireEvent.change(screen.getByLabelText("Email address"), { target: { value: "member@example.com" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "correct horse battery staple" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/workspace"));
+    expect(screen.getByRole("link", { name: "Create an account" })).toHaveAttribute("href", "/signup");
+  });
 });

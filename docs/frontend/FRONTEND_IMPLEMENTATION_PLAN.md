@@ -25,13 +25,13 @@ Base: `dev`. Audit: [FRONTEND_AUDIT.md](FRONTEND_AUDIT.md). All application sour
 
 ## Slice 3: Organization and RBAC
 
-- **Branch:** `feat/frontend-organization-management`.
-- **Objective:** Show organization profile, groups, members, and invites; expose role/group/invite management to eligible users.
-- **Routes/components:** Organization pages, groups, member list, invitation list and form, invite acceptance route.
-- **APIs/database/docs:** Groups, memberships, role, invites, acceptance endpoints; `organizations` models; `docs/features/rbac/groups-invites.md` and its database guide.
-- **Validation and states:** Send tenant header where required; handle paginated results, empty data, 400/401/403/404, and duplicate invites. Server remains authoritative for roles.
-- **Checks:** Behavior tests, authorized read and controlled mutation against non-production tenant, browser permission checks.
-- **Acceptance:** Data follows selected tenant and restricted actions explain server denials.
+- **Branch:** `feat/organization-rbac` (from local `dev` at `3951713`).
+- **Status:** Implemented, tested, and verified in a real browser. The frontend uses the existing organization/RBAC contracts without adding new management endpoints.
+- **Routes/components:** Protected `/members`, `/groups`, and `/invites` pages under the shared workspace shell, with navigation entries for Dashboard, Members, Groups, Invitations, and Profile setup. Public `/invite` accepts the invitation link for authenticated users, while unauthenticated users get sign-in and signup links that preserve the invitation (login return uses a validated internal `next` path). `MembersManager`, `GroupsManager`, `InvitesManager`, and `InviteAcceptForm` provide the interactive UI; shared loading, empty, error, and pagination states live in `management-ui.tsx`.
+- **APIs/database/docs:** Uses `GET/POST /api/organizations/groups`, `GET /api/organizations/memberships`, `PATCH /api/organizations/memberships/{id}/role`, `GET/POST /api/organizations/invites`, and `POST /api/invites/accept` through the same-origin allowlisted `/api/kestrel/[...path]` proxy. The proxy now forwards validated `?page=` values. Invitation email links are generated from `settings.APP_BASE_URL` as `/invite?invitation_id=...&organization_id=...&token=...`; the raw token stays out of API responses and browser-visible UI. No new database migrations or endpoints were added.
+- **Validation and states:** Server field and detail errors are displayed safely. Super admins can create groups, change roles (including denial when demoting the last active super admin), and send normalized invite batches with per-address `QUEUED`/`ALREADY_INVITED` results. Members see read-only views and no mutation controls. Invitation acceptance requires a verified authenticated account matching the invite email, switches to the joined organization, and sends incomplete profiles to `/onboarding`. Pagination, empty states, 401 re-authentication, retryable errors, accessible alerts/status regions, and mobile layouts are covered.
+- **Checks:** 61 Django tests pass on isolated SQLite, including invite link/tenant binding, role-change authorization/audit, and last-super-admin protection; system check and migration drift check pass. Frontend lint, typecheck, 27 Vitest tests across 3 files, and production build pass. Chrome DevTools verified super-admin and member flows, invite acceptance, role-change denial, read-only member views, and 390px mobile layout with no horizontal overflow.
+- **Unavailable controls:** The backend has no group rename/archive/delete, invite revoke/resend, membership suspend/remove, or organization settings routes, so the UI does not expose those actions.
 
 ## Slice 4: Meetings
 

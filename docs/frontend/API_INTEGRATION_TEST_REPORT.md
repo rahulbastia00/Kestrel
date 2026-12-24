@@ -19,3 +19,17 @@ Separately, the existing Django suite passed all 48 tests using its isolated SQL
 ## 2026-12-24 addendum: workspace authentication foundation
 
 The later `feat/workspace-auth-foundation` slice added `POST /api/auth/resend-otp` and `GET /api/auth/me`, invitation-aware signup forwarding, same-origin session/organization and allowlisted tenant proxies, and the workspace/onboarding UI. It was verified against an isolated SQLite Django instance and local Next.js production server with synthetic `.example` accounts; OTP success was verified by inspecting the local encrypted outbox. Backend suite: 57 tests pass. Frontend: lint, typecheck, 12 tests, and production build pass. External Resend delivery and external provider workers remain unverified. See [WORKSPACE_AUTH_FOUNDATION_REPORT.md](WORKSPACE_AUTH_FOUNDATION_REPORT.md).
+
+## 2026-12-24 addendum: organization and RBAC management
+
+The `feat/organization-rbac` slice integrated the existing organization/RBAC routes through the same-origin server proxy: group list/create, membership list/role change, invitation list/batch create, and invitation acceptance. It also changed invitation email links to use `APP_BASE_URL` with `invitation_id`, `organization_id`, and `token` query parameters, and added validated `?page=` forwarding for paginated lists.
+
+Verified against an isolated SQLite Django instance on `127.0.0.1:8010` and Next.js production on `127.0.0.1:3010` with synthetic accounts and the local encrypted outbox:
+
+- Super admin created a group, observed duplicate-name validation, sent an invitation batch into a group, saw `QUEUED` and `ALREADY_INVITED` per-address results, and saw the accepted invitation/status in the list.
+- Member role promotion/demotion succeeded and appended audit coverage; demoting the last active super admin returned the backend error in the UI.
+- A member account saw read-only Members, Groups, and Invitations pages with no mutation controls.
+- An unauthenticated invitation link led to sign-in with a safe `next` path; the signed-in invitee accepted, selected the joined organization, completed onboarding, and reached the workspace. A signed-in member was redirected to `/onboarding` while incomplete.
+- The generated invitation link was read from the local encrypted outbox; raw tokens were not returned in API responses or rendered in the UI.
+
+Backend: 61 tests pass, `check` passes, and `makemigrations --check --dry-run` reports no changes. Frontend: lint, typecheck, 27 tests, and production build pass. External Resend delivery and provider workers remain unverified. See [ORGANIZATION_RBAC_REPORT.md](ORGANIZATION_RBAC_REPORT.md).

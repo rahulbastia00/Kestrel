@@ -1,6 +1,8 @@
 import secrets
 from datetime import timedelta
+from urllib.parse import urlencode
 
+from django.conf import settings
 from django.contrib.auth.hashers import check_password, make_password
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -104,7 +106,12 @@ class InvitationListCreateView(OrganizationView):
                     group_id=group_id,
                     expires_at=expires_at,
                 )
-                invite_url = f"https://app.rahulbastia.tech/invite?invitation_id={invitation.pk}&token={token}"
+                invite_query = urlencode({
+                    "invitation_id": invitation.pk,
+                    "organization_id": invitation.organization_id,
+                    "token": token,
+                })
+                invite_url = f"{settings.APP_BASE_URL}/invite?{invite_query}"
                 delivery = enqueue_email(
                     idempotency_key=f"invite:{invitation.pk}:{email}",
                     recipient=email,
