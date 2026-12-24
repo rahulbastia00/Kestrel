@@ -20,9 +20,9 @@ Kestrel is a B2B multi-tenant SaaS platform. It gives organizations separate use
 
 ## Capabilities and constraints
 
-The current backend supports email/password signup, email OTP verification, password login, organization profile onboarding, groups, memberships, invitations, meetings, and Jira/GitHub/Composio integration configuration. Organization membership roles currently are `SUPER_ADMIN` and `MEMBER`. Multiple active super-admin memberships per organization are allowed. The backend prevents demotion of the final active super-admin.
+The backend supports email/password signup, email OTP verification with cooldown-limited resends, password login, authenticated organization discovery through `/api/auth/me`, organization profile onboarding, groups, memberships, invitations, meetings, and Jira/GitHub/Composio integration configuration. Organization membership roles currently are `SUPER_ADMIN` and `MEMBER`. Multiple active super-admin memberships per organization are allowed. The backend prevents demotion of the final active super-admin.
 
-Django `is_superuser` is a separate platform-level account property. The current API exposes no platform administration routes and no client-facing organization discovery/selection endpoint. Login returns a token and expiry but no organization or role list. Do not invent permissions, endpoints, or platform administration UI. Backend source and serializers remain authoritative.
+Django `is_superuser` is a separate platform-level account property. The current API exposes no platform administration routes. Login returns a token and expiry but no organization or role list; the frontend uses authenticated `GET /api/auth/me` for active membership discovery and never invents roles, permissions, endpoints, or platform administration UI. Backend source and serializers remain authoritative.
 
 The signed bearer token lasts 30 minutes. The backend has no refresh or revoke endpoint. The browser client must handle expiry and local logout without claiming token revocation. No frontend API URL, deployment topology, CORS configuration, or production host is established yet.
 

@@ -1,8 +1,10 @@
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth.hashers import check_password
 from django.core.cache import cache
 from django.test import TestCase, override_settings
+from django.utils import timezone
 
 from accounts.models import EmailOTP, User
 from accounts.services import access_token_for
@@ -224,3 +226,158 @@ class SignupBehaviorTests(TestCase):
         self.assertEqual(response.status_code, 200)
         organization = Organization.objects.get(memberships__user__email=email)
         return response.json()["access_token"], organization
+
+
+class OTPResendBehaviorTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    @override_settings(OTP_PEPPER="test-otp-pepper")
+    def test_resend_rotates_the_code_and_enforces_cooldown_and_limit(self):
+        with patch("accounts.services.secrets.randbelow", return_value=123456):
+            self.assertEqual(
+                self.client.post(
+                    "/api/auth/signup",
+                    {"email": "resend@example.com", "password": "Stronger-Password-123"},
+                    content_type="application/json",
+                ).status_code,
+                202,
+            )
+        challenge = EmailOTP.objects.get(user__email="resend@example.com")
+        self.assertEqual(challenge.resend_count, 0)
+        self.assertIsNotNone(challenge.last_sent_at)
+
+        cooling = self.client.post(
+            "/api/auth/resend-otp",
+            {"email": "resend@example.com"},
+            content_type="application/json",
+        )
+        self.assertEqual(cooling.status_code, 429)
+        self.assertEqual(cooling.json()["code"], "resend_cooldown")
+        self.assertGreater(cooling.json()["retry_after_seconds"], 0)
+        self.assertEqual(cooling.json()["resends_remaining"], 3)
+
+        for attempt in range(1, 4):
+            EmailOTP.objects.filter(pk=challenge.pk).update(
+                last_sent_at=timezone.now() - timedelta(seconds=31),
+            )
+            with patch("accounts.services.secrets.randbelow", return_value=100000 + attempt):
+                response = self.client.post(
+                    "/api/auth/resend-otp",
+                    {"email": "resend@example.com"},
+                    content_type="application/json",
+                )
+            self.assertEqual(response.status_code, 202, response.content)
+            self.assertEqual(response.json()["resends_remaining"], 3 - attempt)
+            self.assertNotIn("code", response.json())
+
+        EmailOTP.objects.filter(pk=challenge.pk).update(
+            last_sent_at=timezone.now() - timedelta(seconds=31),
+        )
+        limited = self.client.post(
+            "/api/auth/resend-otp",
+            {"email": "resend@example.com"},
+            content_type="application/json",
+        )
+        self.assertEqual(limited.status_code, 429)
+        self.assertEqual(limited.json()["code"], "resend_limit_reached")
+        self.assertEqual(limited.json()["resends_remaining"], 0)
+        self.assertEqual(EmailDelivery.objects.filter(recipient="resend@example.com").count(), 4)
+
+        verified = self.client.post(
+            "/api/auth/verify-email",
+            {"email": "resend@example.com", "code": "100003"},
+            content_type="application/json",
+        )
+        self.assertEqual(verified.status_code, 200)
+
+    def test_unknown_or_verified_email_gets_generic_resend_response(self):
+        response = self.client.post(
+            "/api/auth/resend-otp",
+            {"email": "missing@example.com"},
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.json()["resends_remaining"], 3)
+        self.assertEqual(EmailDelivery.objects.count(), 0)
+
+    @override_settings(OTP_PEPPER="test-otp-pepper")
+    def test_invitation_bound_resend_requires_matching_invitation_id(self):
+        owner = User.objects.create_user(email="owner@example.com", password="Strong-password-123", is_active=True)
+        owner.email_verified_at = timezone.now()
+        owner.save(update_fields=["email_verified_at"])
+        organization = Organization.objects.create(name="Invite org")
+        from organizations.models import Invitation
+        from django.contrib.auth.hashers import make_password
+        membership = Membership.objects.create(organization=organization, user=owner, role=Membership.Role.SUPER_ADMIN)
+        invitation = Invitation.objects.create(
+            organization=organization, email="invitee@example.com", token_hash=make_password("token"),
+            created_by=membership, expires_at=timezone.now() + timedelta(days=1),
+        )
+        with patch("accounts.services.secrets.randbelow", return_value=123456):
+            signup = self.client.post(
+                "/api/auth/signup",
+                {
+                    "email": "invitee@example.com", "password": "Stronger-Password-123",
+                    "invitation_id": str(invitation.pk), "organization_id": str(organization.pk),
+                    "invite_token": "token",
+                },
+                content_type="application/json",
+            )
+        self.assertEqual(signup.status_code, 202)
+        EmailOTP.objects.filter(user__email="invitee@example.com").update(
+            last_sent_at=timezone.now() - timedelta(seconds=31),
+        )
+        mismatch = self.client.post(
+            "/api/auth/resend-otp",
+            {"email": "invitee@example.com", "invitation_id": "00000000-0000-0000-0000-000000000000"},
+            content_type="application/json",
+        )
+        self.assertEqual(mismatch.status_code, 202)
+        self.assertEqual(EmailDelivery.objects.filter(recipient="invitee@example.com").count(), 1)
+        matched = self.client.post(
+            "/api/auth/resend-otp",
+            {"email": "invitee@example.com", "invitation_id": str(invitation.pk)},
+            content_type="application/json",
+        )
+        self.assertEqual(matched.status_code, 202, matched.content)
+        self.assertEqual(EmailDelivery.objects.filter(recipient="invitee@example.com").count(), 2)
+
+
+class AuthMeBehaviorTests(TestCase):
+    def test_auth_me_requires_authentication(self):
+        self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
+
+    def test_auth_me_returns_only_active_memberships_with_profile(self):
+        user = User.objects.create_user(email="multi@example.com", password="Strong-password-123", is_active=True)
+        user.email_verified_at = timezone.now()
+        user.save(update_fields=["email_verified_at"])
+        first = Organization.objects.create(name="First org", status=Organization.Status.ACTIVE)
+        second = Organization.objects.create(name="Second org")
+        suspended = Organization.objects.create(name="Suspended org")
+        membership = Membership.objects.create(organization=first, user=user, role=Membership.Role.MEMBER)
+        Membership.objects.create(organization=second, user=user, role=Membership.Role.SUPER_ADMIN)
+        Membership.objects.create(
+            organization=suspended, user=user, role=Membership.Role.MEMBER, status=Membership.Status.SUSPENDED,
+        )
+        profile = OnboardingProfile.objects.create(
+            organization=first, user=user, name="Alex", company_name="First Co",
+            status=OnboardingProfile.Status.COMPLETE, terms_accepted_at=timezone.now(),
+        )
+
+        response = self.client.get(
+            "/api/auth/me",
+            HTTP_AUTHORIZATION=f"Bearer {access_token_for(user)}",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["user"]["email"], "multi@example.com")
+        self.assertEqual(len(data["memberships"]), 2)
+        by_org = {item["organization"]["id"]: item for item in data["memberships"]}
+        self.assertEqual(by_org[str(first.pk)]["id"], str(membership.pk))
+        self.assertEqual(by_org[str(first.pk)]["role"], "MEMBER")
+        self.assertEqual(by_org[str(first.pk)]["profile"]["name"], profile.name)
+        self.assertEqual(by_org[str(second.pk)]["role"], "SUPER_ADMIN")
+        self.assertIsNone(by_org[str(second.pk)]["profile"])
+        self.assertNotIn(str(suspended.pk), by_org)

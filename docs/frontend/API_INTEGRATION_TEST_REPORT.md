@@ -15,3 +15,7 @@ Date: 2026-12-21. The frontend was tested against the actual Django routes throu
 The Next.js handler forwards only the supported signup, verify-email, and login payload fields. It does not expose `access_token` to browser JavaScript. The backend returns no organization or role list at login, so multi-organization role routing is blocked by the existing contract. No backend code was changed.
 
 Separately, the existing Django suite passed all 48 tests using its isolated SQLite test database. Those behavior tests cover successful OTP verification, login, tenant isolation, invitation/RBAC behavior, meetings, and integrations; they do not replace live browser-to-email or external-service verification.
+
+## 2026-12-24 addendum: workspace authentication foundation
+
+The later `feat/workspace-auth-foundation` slice added `POST /api/auth/resend-otp` and `GET /api/auth/me`, invitation-aware signup forwarding, same-origin session/organization and allowlisted tenant proxies, and the workspace/onboarding UI. It was verified against an isolated SQLite Django instance and local Next.js production server with synthetic `.example` accounts; OTP success was verified by inspecting the local encrypted outbox. Backend suite: 57 tests pass. Frontend: lint, typecheck, 12 tests, and production build pass. External Resend delivery and external provider workers remain unverified. See [WORKSPACE_AUTH_FOUNDATION_REPORT.md](WORKSPACE_AUTH_FOUNDATION_REPORT.md).

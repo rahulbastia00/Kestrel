@@ -28,10 +28,12 @@ npm test
 npm run build
 ```
 
-The auth route handlers use these backend routes:
+The route handlers use these backend routes:
 
 - `POST /api/auth/signup`
 - `POST /api/auth/verify-email`
+- `POST /api/auth/resend-otp`
 - `POST /api/auth/login`
+- `GET /api/auth/me`
 
-No refresh, logout/revoke, OTP resend, password reset, or organization discovery route exists. Local sign-out clears the frontend cookie; backend access tokens expire after 30 minutes.
+Authenticated workspace pages also use the same-origin `/api/session/organization` and allowlisted `/api/kestrel/[...path]` proxy handlers. No refresh, logout/revoke, password-reset, notification, or usage-analytics route exists yet. Local sign-out clears the frontend session cookies; backend access tokens expire after 30 minutes.

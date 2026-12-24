@@ -1,6 +1,6 @@
 # Auth and onboarding database schema
 
-This records the schema introduced by Slice 1. Slice 2 removes `organizations_organization.owner_id`, changes `organizations_onboardingprofile` to one profile per user/organization, and adds the invitation FK to `accounts_emailotp`. See the [current Slice 2 schema and migration notes](rbac-groups-invites-schema.md) for the resulting organization/auth schema.
+This records the schema introduced by Slice 1. Slice 2 removes `organizations_organization.owner_id`, changes `organizations_onboardingprofile` to one profile per user/organization, and adds the invitation FK to `accounts_emailotp`. The workspace authentication foundation slice adds `resend_count` and `last_sent_at` to `accounts_emailotp` in `accounts.0003`. See the [current Slice 2 schema and migration notes](rbac-groups-invites-schema.md) for the resulting organization/auth schema.
 
 This slice uses PostgreSQL. Django's built-in auth migrations also create `auth_group`, `auth_permission`, `django_content_type`, admin, and session tables. `PermissionsMixin` creates the `accounts_user_groups` and `accounts_user_user_permissions` join tables.
 

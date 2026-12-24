@@ -88,7 +88,7 @@ The following files were added or modified by the two commits currently integrat
 | Production dependency audit | Pass, 0 vulnerabilities (`npm audit --omit=dev`) |
 | Connected Chrome DevTools MCP | Unavailable; browser checks used local headless Google Chrome via CDP instead |
 
-Known limitations: the current backend login response does not provide organization IDs or roles and has no organization discovery endpoint, so correct tenant/role post-login routing is not available yet. No email worker/inbox was available to verify a successful live OTP delivery, and workspace pages, external integrations, and meetings were not part of this first slice. Logout clears local browser cookies; the backend has no token revoke endpoint, so an issued token remains valid until expiry.
+Known limitations: the legacy 2026-12-21 authentication slice had no organization discovery endpoint or role-discovery contract. The 2026-12-24 `feat/workspace-auth-foundation` slice adds `GET /api/auth/me` and `POST /api/auth/resend-otp`, plus the workspace shell, organization chooser, onboarding, and resend UX; see [WORKSPACE_AUTH_FOUNDATION_REPORT.md](WORKSPACE_AUTH_FOUNDATION_REPORT.md). External email worker/inbox delivery, LiveKit meetings, integrations, analytics, and notifications remain unverified or outside that slice. Logout clears local browser cookies; the backend has no token revoke endpoint, so an issued token remains valid until expiry.
 
 ## Current integration state
 

@@ -14,13 +14,14 @@ Base: `dev`. Audit: [FRONTEND_AUDIT.md](FRONTEND_AUDIT.md). All application sour
 
 ## Slice 2: Organization context and authenticated workspace
 
-- **Branch:** `feat/frontend-workspace-shell`.
-- **Objective:** Add the authenticated workspace shell, organization selection, profile completion, protected navigation, and local logout.
-- **Routes/components:** Workspace, organization context/selector, profile onboarding, shared status components.
-- **APIs/database/docs:** Profile and org/membership APIs in `docs/api/endpoint-reference.md`; canonical guides `docs/features/authentication/otp-onboarding.md` and `docs/features/rbac/groups-invites.md`; organization, membership, and profile records.
-- **Validation and states:** Role and tenant routing must use backend-returned membership data. No organization discovery endpoint currently exists, so this slice is blocked until an approved API contract is available. There is no refresh endpoint.
-- **Checks:** Behavior tests, tenant-boundary tests, and real non-production API/browser flow when an authorized account and server are available.
-- **Acceptance:** A multi-organization user can select only memberships returned by the backend, and tenant data remains isolated. Do not ship guessed tenant or role selection.
+- **Branch:** `feat/workspace-auth-foundation` (first verified slice).
+- **Objective:** Add the authenticated workspace shell, organization selection, profile completion, protected navigation, local logout, and resend OTP UX.
+- **Status:** Implemented and verified for the authentication/workspace foundation. The slice added the missing backend contracts: `GET /api/auth/me` for active membership/profile discovery and `POST /api/auth/resend-otp` with a 30-second cooldown and maximum three resends per verification flow.
+- **Routes/components:** `/workspace` dashboard, `/onboarding`, shared app shell with organization selector, organization chooser for multi-organization users, profile setup form, and resend controls on `/verify-email`.
+- **APIs/database/docs:** Same-origin `/api/auth/[action]`, `/api/session/organization`, and allowlisted `/api/kestrel/[...path]` proxy handlers use backend contracts from `docs/api/endpoint-reference.md`. Backend migration `accounts.0003` adds `last_sent_at` and `resend_count` to `EmailOTP`. Tokens and selected organization IDs stay in HttpOnly cookies and are forwarded only server-side.
+- **Validation and states:** Login and verification route through backend-returned memberships; a sole membership is selected, while multiple memberships require an explicit chooser. Profile setup mirrors the server's completion rules. Resend UI displays the 30-second countdown, remaining resends, safe errors, and backend-enforced limits. No organization, role, or permission is inferred in the browser.
+- **Checks:** 57 Django tests pass on an isolated SQLite database, including resend cooldown, limit, code rotation, invitation binding, no OTP leakage, and membership isolation. Frontend lint, typecheck, 8 Vitest tests, production build, and real browser checks for signup, OTP verification, onboarding, workspace, multi-organization chooser, sign-out, and resend pass.
+- **Remaining slices:** Organization/RBAC management, meetings/calendar/LiveKit, integrations, analytics/notifications, and associated backend contract extensions remain for subsequent feature branches. No billing or payment-gateway behavior is implemented.
 
 ## Slice 3: Organization and RBAC
 
@@ -63,8 +64,8 @@ Base: `dev`. Audit: [FRONTEND_AUDIT.md](FRONTEND_AUDIT.md). All application sour
 ## Decisions and verified blockers
 
 1. The user selected `docs/design/DESIGN.md` as the sole authoritative visual guide. The conflicting `client/docs/DESIGN.md` was removed from the pre-existing `feat/frontend-foundation` checkout after confirming that checkout had no uncommitted changes. That worktree and branch remain intact.
-2. The backend login response omits organization IDs and roles. There is no endpoint to list a user's organization memberships. If an account belongs to multiple organizations, tenant selection and role-based redirect cannot be implemented from existing APIs. The frontend will not guess. This blocks accurate multi-org post-login routing until a minimal backend contract is approved.
+2. `GET /api/auth/me` returns active memberships and onboarding profiles for the authenticated user. Login still omits organization IDs and roles, so the frontend discovers them from this endpoint and keeps tenant selection explicit for multi-organization users. This resolved the earlier blocker for the workspace foundation slice.
 3. Backend CORS is not configured. The foundation will use a same-origin Next.js server adapter with a server-only backend URL unless deployment topology proves that impossible.
 4. Token storage will use a short-lived HttpOnly cookie in the Next.js layer; logout clears the local cookie, while the backend token remains valid until its 30-minute expiry.
-5. A controlled non-production API, test account, inbox, and worker configuration remain unverified. Do not create real accounts/invitations or call external integrations without explicit authorization.
+5. A controlled non-production API flow was verified with isolated SQLite, synthetic `.example` accounts, and a local outbox inspection. External email delivery, LiveKit media, and provider integrations remain dependent on configured services/workers and are not claimed as verified. Do not create real accounts/invitations or call external integrations without explicit authorization.
 6. Next.js 16.5.3 is installed and verified. The environment has Node 24 and npm; frontend source uses npm.

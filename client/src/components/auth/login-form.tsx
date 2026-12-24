@@ -29,7 +29,7 @@ export function LoginForm() {
       return;
     }
 
-    router.push("/auth/complete");
+    router.push("/workspace");
     router.refresh();
   }
 

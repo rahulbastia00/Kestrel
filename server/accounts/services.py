@@ -1,3 +1,4 @@
+import math
 import secrets
 from datetime import timedelta
 
@@ -19,7 +20,21 @@ OTP_LIFETIME = timedelta(minutes=10)
 OTP_REQUEST_WINDOW = timedelta(hours=1)
 OTP_REQUEST_LIMIT = 5
 OTP_ATTEMPT_LIMIT = 5
+OTP_RESEND_LIMIT = 3
+OTP_RESEND_COOLDOWN_SECONDS = 30
 ACCESS_TOKEN_LIFETIME = 30 * 60
+
+
+class OTPResendCooldown(Exception):
+    def __init__(self, retry_after_seconds, resends_remaining):
+        super().__init__("OTP resend is cooling down.")
+        self.retry_after_seconds = retry_after_seconds
+        self.resends_remaining = resends_remaining
+
+
+class OTPResendLimitReached(Exception):
+    def __init__(self):
+        super().__init__("OTP resend limit reached.")
 
 
 def _normalized_email(email):
@@ -72,6 +87,7 @@ def start_signup(request, *, email, password, invitation_id=None, organization_i
         invitation=invitation,
         code_hash=make_password(f"{settings.OTP_PEPPER}:{code}"),
         expires_at=now + OTP_LIFETIME,
+        last_sent_at=now,
     )
     enqueue_email(
         idempotency_key=f"otp:{challenge.pk}",
@@ -80,6 +96,55 @@ def start_signup(request, *, email, password, invitation_id=None, organization_i
         html=f"<p>Your Kestrel verification code is <strong>{code}</strong>.</p><p>It expires in 10 minutes.</p>",
         request_id=getattr(request, "correlation_id", None),
     )
+
+
+@transaction.atomic
+def resend_verification_code(request, *, email, invitation_id=None):
+    email = _normalized_email(email)
+    user = User.objects.select_for_update().filter(email=email).first()
+    if user is None or user.email_verified_at is not None:
+        return {"accepted": True, "resends_remaining": OTP_RESEND_LIMIT}
+
+    challenge = (
+        EmailOTP.objects.select_for_update()
+        .filter(user_id=user.pk, consumed_at__isnull=True)
+        .order_by("-created_at")
+        .first()
+    )
+    if challenge is None:
+        return {"accepted": True, "resends_remaining": OTP_RESEND_LIMIT}
+    if invitation_id and str(challenge.invitation_id) != str(invitation_id):
+        return {"accepted": True, "resends_remaining": OTP_RESEND_LIMIT}
+
+    now = timezone.now()
+    last_sent_at = challenge.last_sent_at or challenge.created_at
+    elapsed = (now - last_sent_at).total_seconds()
+    if elapsed < OTP_RESEND_COOLDOWN_SECONDS:
+        raise OTPResendCooldown(
+            retry_after_seconds=max(1, math.ceil(OTP_RESEND_COOLDOWN_SECONDS - elapsed)),
+            resends_remaining=max(0, OTP_RESEND_LIMIT - challenge.resend_count),
+        )
+    if challenge.resend_count >= OTP_RESEND_LIMIT:
+        raise OTPResendLimitReached()
+
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    challenge.code_hash = make_password(f"{settings.OTP_PEPPER}:{code}")
+    challenge.expires_at = now + OTP_LIFETIME
+    challenge.attempts = 0
+    challenge.resend_count += 1
+    challenge.last_sent_at = now
+    challenge.save(update_fields=["code_hash", "expires_at", "attempts", "resend_count", "last_sent_at"])
+    enqueue_email(
+        idempotency_key=f"otp:{challenge.pk}:resend:{challenge.resend_count}",
+        recipient=email,
+        subject="Your Kestrel verification code",
+        html=f"<p>Your Kestrel verification code is <strong>{code}</strong>.</p><p>It expires in 10 minutes.</p>",
+        request_id=getattr(request, "correlation_id", None),
+    )
+    return {
+        "accepted": True,
+        "resends_remaining": OTP_RESEND_LIMIT - challenge.resend_count,
+    }
 
 
 def access_token_for(user):

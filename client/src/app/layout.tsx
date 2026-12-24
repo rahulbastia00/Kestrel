@@ -10,10 +10,10 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 
 export const metadata: Metadata = {
   title: {
-    default: "Sign in · Kestrel",
+    default: "Kestrel",
     template: "%s · Kestrel",
   },
-  description: "Secure sign-in and account setup for your Kestrel organization.",
+  description: "Organization-scoped meetings, collaboration, and workspace administration.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

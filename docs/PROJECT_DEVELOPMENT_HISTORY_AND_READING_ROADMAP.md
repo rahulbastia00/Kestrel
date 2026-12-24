@@ -60,9 +60,9 @@ The product contract is recorded in [docs/PRODUCT.md](PRODUCT.md) and the visual
 
 #### Partially implemented
 
-- **Frontend:** authentication experience only. There is no workspace shell, organization selector, meeting page, integration settings page, invite acceptance UI, or guest meeting page. The backend returns guest URLs under `/meeting/guest`, but that route does not exist in `client/`.
+- **Frontend:** authentication, OTP resend, organization chooser, profile onboarding, and the authenticated workspace shell exist (2026-12-24 foundation slice). There is no organization/RBAC management page, meeting page, calendar, integration settings page, notification center, invite acceptance UI, or guest meeting page yet. The backend returns guest URLs under `/meeting/guest`, but that route does not exist in `client/`.
 - **RBAC administration:** list/create groups, list/create invitations, list memberships, change membership role, and accept invitation exist. There are no group update/archive/delete routes, invite revoke/resend routes, or membership suspend/remove routes.
-- **Authentication lifecycle:** login, signup, and verify exist. There is no resend-OTP, password-reset, token-refresh, or token-revoke/logout API.
+- **Authentication lifecycle:** login, signup, verify, resend-OTP (30-second cooldown, max 3 resends), and authenticated membership discovery (`/api/auth/me`) exist. There is no password-reset, token-refresh, or token-revoke/logout API.
 - **Integrations:** Jira/GitHub support configuration and health probes only; Composio is explicitly a configuration-only stub. There are no provider business actions, OAuth flows, or credential rotation API.
 - **Meeting modification:** create/list/get/cancel exist; there is no `PATCH`/`PUT` meeting update endpoint. Cancellation is a state transition, not a general update API.
 
@@ -691,9 +691,9 @@ The roadmap contains only work implied by the current code, contract gaps, or ve
 
 | Priority | Task | Current status | Dependencies | Relevant files | Acceptance criteria |
 | --- | --- | --- | --- | --- | --- |
-| P1 | Extend login/auth contract or add an organization/role discovery endpoint so multi-organization users can be routed correctly. | Blocked by contract decision; login currently returns token/type/expiry only. | Product/API decision; frontend routing requirements. | `server/accounts/views.py`, `serializers.py`, `docs/PRODUCT.md`, `docs/api/*`, frontend auth/session code | Backend exposes safe organization/role context; frontend sets/uses tenant selection; tests cover multi-org/user selection. |
+| P1 | Extend login/auth contract or add an organization/role discovery endpoint so multi-organization users can be routed correctly. | Resolved in the workspace foundation slice by authenticated `GET /api/auth/me`; login response itself still returns token/type/expiry only. | Product/API decision; frontend routing requirements. | `server/accounts/views.py`, `serializers.py`, `docs/PRODUCT.md`, `docs/api/*`, frontend auth/session code | Backend exposes safe organization/role context; frontend sets/uses tenant selection; tests cover multi-org/user selection. |
 | P1 | Decide whether local-only logout is acceptable or whether server-side token revocation/refresh is required. | Current logout only clears cookies; tokens expire in 30 min. | Security/product decision. | `client/src/app/api/auth/[action]/route.ts`, `server/accounts/*` | Documented risk accepted or revocation/refresh implemented with tests; frontend handles expiry consistently. |
-| P2 | Add resend-OTP and password-reset flows if required for production usability. | Not implemented. | Email provider working, rate-limit design, UX copy. | `server/accounts/*`, `client/src/components/auth/*` | Routes and UI exist, are throttled, tested, and do not leak account existence. |
+| P2 | Add resend-OTP and password-reset flows if required for production usability. | Resend-OTP implemented with backend-enforced 30-second cooldown, max 3 resends, code rotation, invitation binding, and UI countdown/remaining-attempt states. Password-reset remains not implemented. | Email provider working, rate-limit design, UX copy. | `server/accounts/*`, `client/src/components/auth/*` | Routes and UI exist, are throttled, tested, and do not leak account existence. |
 | P2 | Review shared auth throttle behavior and add proxy/IP handling as deployment topology is defined. | `auth` scope 10/hour per client IP; local Next proxy makes requests appear from localhost. | Deployment/proxy contract. | `server/config/settings.py`, `server/accounts/views.py`, reverse proxy config | Throttles behave per real client without weakening abuse protection; documented. |
 
 ### Phase 3 — Meeting functionality
@@ -750,11 +750,11 @@ The roadmap contains only work implied by the current code, contract gaps, or ve
 
 ### G.1 Known bugs, gaps, and incomplete work
 
-1. **Login lacks organization/role discovery.** Verified in live API E2E: `/api/auth/login` returns exactly `access_token`, `token_type`, `expires_in`; `/api/auth/verify-email` returns `organization_id`; no endpoint lists memberships for an authenticated user. This blocks correct org/role routing for returning users with multiple organizations.
+1. **Login lacks organization/role discovery in its own response.** `/api/auth/login` still returns only `access_token`, `token_type`, and `expires_in`; `/api/auth/verify-email` returns a selected `organization_id`. Authenticated `GET /api/auth/me` now lists active memberships/roles/profiles, and the frontend uses it for explicit tenant selection; do not assume login returns tenant claims.
 2. **Frontend logout is local-only.** The logout route removes HttpOnly cookies, but an issued bearer token remains valid until expiry because no backend revoke endpoint exists. Verified in live API E2E after logout.
 3. **No meeting update/reschedule route.** Source and endpoint reference show only create/list/detail/cancel; do not claim meeting update is implemented.
 4. **No meeting/guest frontend.** The backend returns `APP_BASE_URL/meeting/guest?...` guest URLs, but `client/src/app` has no meeting or guest route.
-5. **No workspace/integration/invite frontend.** Only auth pages exist.
+5. **No organization-management, meeting, calendar, notification, or integration frontend.** The 2026-12-24 workspace foundation slice added auth, OTP resend, organization chooser, onboarding, and a workspace status dashboard only.
 6. **Integrations are configuration + health probes.** Composio is explicitly a config-only stub (`mcp_endpoint_ref`/enabled only; probe returns 400). No actual Jira/GitHub actions or OAuth flows exist.
 7. **Some external service success paths not live-verified.** Resend email send success was verified live on 2026-12-24 after adding an explicit `User-Agent` and using a verified sender domain; Jira success and successful GitHub probes remain for a human with test provider credentials (GitHub invalid-token 401 -> `NEEDS_REAUTH` was verified live).
 8. **Local LiveKit uses weak dev credentials.** The reused local container accepted the configured 6-byte development credentials and PyJWT emitted `InsecureKeyLengthWarning`; this is a local-dev artifact and a production blocker if copied unchanged.
