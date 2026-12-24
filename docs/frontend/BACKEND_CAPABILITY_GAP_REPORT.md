@@ -1,0 +1,118 @@
+# Backend capability gap report
+
+Date: 2026-12-24. Status: **proposed; requires explicit approval before backend implementation.**
+
+This report is the required ten-part review of backend capabilities requested by the frontend refinement brief that are not present in the current backend contracts. No backend model, migration, route, serializer, permission, or authentication-provider change has been made for these items. Frontend work that can use existing backend contracts proceeds independently on separate feature branches.
+
+The report is based on the checked backend source at `dev` (`83591ac`) and the contract documents in `docs/api/`, `docs/features/`, and `docs/architecture/backend-architecture.md`.
+
+## 1. Requested capability and current product behavior
+
+| Capability | Requested frontend outcome | Current backend behavior | Gap |
+| --- | --- | --- | --- |
+| Organization display name | Edit workspace/organization name | `Organization` has `name`, but no organization settings update route | Missing endpoint, serializer, permission check, audit action |
+| Group rename/delete/archive | Complete group management | `GET/POST /api/organizations/groups` only; `Group.status` supports `ACTIVE`/`ARCHIVED` | Missing detail/update/archive/delete routes |
+| Group member add/remove | Assign/remove members from groups | Membership stores `groups` M2M; only `PATCH .../memberships/{id}/role` exists | Missing group membership mutation routes |
+| Member removal/suspension | Suspend/remove organization members and inspect member details | Membership list and role update only; no membership detail, status update, or delete route | Missing membership detail and lifecycle endpoints |
+| Invitation resend/revoke and multi-group assignment | Resend or revoke pending invites and assign several groups | Invitation create accepts singular `group_id`; model supports `PENDING`/`ACCEPTED`/`REVOKED`/`EXPIRED` but no resend/revoke views; only one group FK per invitation | Missing endpoints, token rotation/revocation semantics, and group relation redesign |
+| Global login email change with OTP | Signed-in user changes login email after OTP verification | `User.email` is the unique login identity; `EmailOTP` is used for signup verification only | Missing OTP purpose/state, email-change endpoints, token/session invalidation, uniqueness and audit design |
+| Meeting update/reschedule/delete | Edit or drag meetings in calendar | Meeting create/detail/list/cancel and room token only; no PATCH/DELETE route | Missing mutation endpoints and lifecycle-job/audit handling |
+| Post-creation participant management | Add/remove meeting participants or guests after creation | Participant snapshots and guest capabilities are created once at meeting creation | Missing snapshot amendment routes and invariants |
+| Meeting guest capability listing | Show/resend/revoke guest links after creation | `guest_capabilities` returned only in create response; raw tokens are hashed at rest | Missing safe listing/rotation/revocation contract |
+| Notifications | Notification center / unread state | No notification model or endpoint | Missing persistence and delivery model |
+| Meeting analytics API | Server-side analytics and custom date filters | Meeting list supports only pagination (25/page, ordered by `-starts_at`) | No analytics endpoint; frontend may aggregate real paginated meeting data as a read-only substitute, without claiming server-side analytics |
+| Workspace-wide server search | Search all records efficiently | No search/filter query parameters on list endpoints | Frontend may fetch paginated pages and filter client-side for bounded lists; server-side search is missing |
+
+## 2. Business impact and user-visible consequences
+
+Without approval, the frontend must either omit or clearly disable unsupported actions. The following requested outcomes therefore remain incomplete:
+
+- Organization rename cannot persist; `company_name` on the onboarding profile must not be presented as the organization display name.
+- Group rename/archive/delete and member assignment cannot be performed; the UI can only create, list, search, and inspect group membership counts/read-only assignments derived from membership `group_ids`.
+- Members cannot be suspended or removed; member details can only show existing list fields and role updates.
+- Invitations cannot be resent or revoked; the UI can show status, recipient, assigned group, delivery, created, and expiry data but must not show fake resend/revoke controls. Assignment remains single-group until the contract supports multiple groups.
+- Global login email cannot be changed. A disabled "Change Email" menu entry and account-settings explanation are the only safe frontend treatment until the backend plan is approved.
+- Meetings cannot be rescheduled, edited, or deleted; calendar drag/drop must remain disabled. Meeting details support cancel and server-validated room-token minting only.
+- Guest links cannot be recovered after creation; they can only be shown once in the create response if the frontend surfaces them safely.
+- Notification UI and server analytics cannot be implemented.
+
+## 3. Proposed backend contracts (minimum viable, no unrelated scope)
+
+All routes remain tenant-scoped, require the existing signed bearer authentication and active membership, and preserve current audit conventions.
+
+1. `PATCH /api/organizations/current` with `{ "name": string }`, super-admin only; returns organization summary; records `organization.updated`.
+2. `PATCH /api/organizations/groups/{group_id}` with `{ "name"?, "status"? }`, `DELETE /api/organizations/groups/{group_id}` (or archive via status), super-admin only; returns updated group or 204; audit actions; define archival/delete behavior for active invitations explicitly.
+3. `PUT/DELETE /api/organizations/groups/{group_id}/members/{membership_id}` (or batch membership IDs), super-admin only; validates tenant membership; audit actions.
+4. `GET /api/organizations/memberships/{membership_id}` returning membership and safe profile fields; `PATCH .../{id}/status` with `ACTIVE|SUSPENDED`; removal only if referential/audit constraints define soft-delete semantics; last-super-admin protection retained.
+5. `POST /api/organizations/invites/{invite_id}/resend` and `/revoke`; resend rotates token/hash and applies cooldown; revoke marks `REVOKED`, invalidates acceptance immediately, and is idempotent; multi-group requires either an M2M through model or explicit `group_ids` validation while preserving legacy `group_id`.
+6. Email change: `POST /api/auth/email-change/request` (or authenticated onboarding endpoint) issuing a purpose-scoped OTP with cooldown/limits, then `POST /api/auth/email-change/verify` with OTP and new email. Verification must enforce case-insensitive uniqueness, revoke/rotate active sessions and cookies, keep the same `User` primary key, memberships, roles, groups, meeting ownership, snapshots, audit references, and historical records. Existing signup OTP purpose must not be reusable.
+7. `PATCH/DELETE /api/organizations/meetings/{meeting_id}` validating lifecycle state, time window, effective role (creator or super admin), and queuing/canceling `RoomLifecycleJob` updates atomically; audit actions.
+8. Participant amendment endpoints or explicit non-support; if added, keep snapshot email uniqueness, guest capability hashing, and meeting status/join-window checks consistent.
+9. Guest capability management endpoint returning only capability metadata and status (never raw tokens) with separate rotate/revoke actions; raw token returned only at creation or rotation.
+10. Notification model and list/read endpoints, or explicitly defer notifications outside this phase.
+11. Optional meeting analytics endpoint aggregating real meeting rows; not required if the frontend clearly labels client-side aggregation over all accessible pages.
+
+## 4. Data model and migration impact
+
+- Organization rename: no migration.
+- Group rename/archive: no migration for rename/status; multipart or M2M invitation groups may require migration if multi-group invites are approved. Deletion needs an explicit policy for invitations and historical records.
+- Group members: existing `Membership.groups` M2M is sufficient; no schema change.
+- Membership detail/suspend: existing `status` supports `ACTIVE`/`SUSPENDED`; no migration unless removal requires a new soft-delete field.
+- Invite resend/revoke: existing status/token fields may suffice; token rotation may need expiry/resend metadata and migrations depending on chosen fields.
+- Email change: likely requires a purpose/identifier column or a dedicated table/constraint for pending email, plus migration; must preserve `User` PK and existing FKs. This is the highest-risk change and needs an explicit security review before implementation.
+- Meeting update/delete: existing fields and lifecycle jobs may suffice; rescheduling requires rescheduling/updating pending room jobs; no migration if status/time fields and jobs are reused.
+- Notifications/analytics: new models/indexes only if those capabilities are approved; not prerequisites for the current frontend slices.
+
+## 5. Authorization, tenancy, and audit rules
+
+- Every route must enforce active organization membership and organization scoping using existing querysets and permissions; cross-tenant IDs return 404/403 consistently.
+- Super-admin-only actions: organization rename, group mutations, membership status changes, invite resend/revoke.
+- Creator or super admin: meeting update/cancel/delete, consistent with existing cancellation.
+- Email change applies to the authenticated account only; OTP must bind user ID, current email context, new email, purpose, expiry, attempt limits, and resend limits. Do not reveal whether another account owns an email beyond normal validation.
+- Audit events must record actor, organization where applicable, target, safe metadata, and correlation ID. Never log raw invitation, OTP, guest, or room tokens.
+
+## 6. Security and privacy considerations
+
+- Raw invitation tokens, OTP codes, guest tokens, and room tokens must never be returned in list/detail APIs or logs.
+- Invitation revoke and email change must invalidate outstanding acceptance/verification artifacts atomically.
+- Email change must not recreate the user or cascade-delete memberships/meetings/audit records; foreign keys to `User` and historical snapshots remain intact.
+- OTP endpoints require rate limits, cooldowns, constant-shape responses, and audit records; existing signup OTP logic must be separated by purpose.
+- Rescheduling must not leave orphaned LiveKit rooms; pending create/delete jobs must be reconciled with the meeting's new time and status.
+- Group deletion must not silently delete historical invariants or unrelated records; define whether it archives or blocks when referenced.
+
+## 7. Backward compatibility and existing behavior
+
+- Existing endpoints and response fields remain unchanged. New fields should be additive and optional in parsers until all clients migrate.
+- Existing single-group invitation creation (`group_id`) remains accepted; multi-group support must be additive (`group_ids`) or versioned.
+- Existing login/session cookies and bearer token lifecycle stay unchanged except for explicit email-change session invalidation.
+- Existing meeting create/cancel/room-token semantics remain intact; rescheduling must preserve join-window and provisioning checks.
+- Frontend allows unsupported controls to be added later behind capability checks/feature flags without pretending a mutation succeeded.
+
+## 8. Alternatives considered
+
+- **Frontend-only local state:** rejected because persistence, multi-user correctness, authorization, audit, and historical integrity require backend enforcement.
+- **Reusing signup OTP for email change:** rejected; different purpose, account state, and abuse/rate-limit semantics.
+- **Cascade-deleting a user or recreating a user for email change:** rejected; violates ownership, memberships, audit, and historical snapshots.
+- **Deleting groups/invitations with hard cascades:** rejected until referential/history policy is explicit; archive or block may be safer.
+- **Drag/drop rescheduling with optimistic browser state:** rejected because backend does not validate or persist it.
+- **Fake analytics/notification data:** rejected; dashboard and calendar aggregate only real meetings returned by the backend.
+
+## 9. Test and verification plan if approved
+
+- Backend unit/API tests per contract: role/tenant authorization, validation, idempotency, audit entries, token non-leakage, invite acceptance invalidation, last-super-admin protection, status transitions, lifecycle job scheduling, and migration checks.
+- Email-change tests: OTP expiry/cooldown/attempts, duplicate email rejection, session invalidation, and preservation of user PK, memberships, groups, roles, meeting ownership, participant snapshots, and audit history.
+- Meeting reschedule tests: validation of time windows/status, LiveKit job reconciliation, cancel/delete conflicts, and calendar refresh behavior.
+- Frontend component/API tests for each new capability and browser verification using isolated synthetic accounts; no external email/LiveKit/provider claims without configured services.
+- Migration check on isolated SQLite; note PostgreSQL locking remains separately verified only when available.
+
+## 10. Recommendation and approval request
+
+Approve only the backend capabilities needed for the next slice, rather than all gaps at once. Recommended order:
+
+1. Approve organization rename, group update/archive/member assignment, membership detail/suspend, and invite resend/revoke as a contained organization-management contract.
+2. Decide separately on multi-group invitations and deletion semantics.
+3. Treat global email change + OTP as a security-sensitive standalone slice with explicit session invalidation and preservation tests.
+4. Approve meeting update/reschedule/delete and participant/guest management together with lifecycle-job behavior.
+5. Defer notifications and server analytics unless a concrete product need is prioritized.
+
+**Approval status:** not approved. Until explicit approval is recorded, no backend changes for these gaps will be implemented. Independent frontend slices will expose only existing backend capabilities, keep unsupported actions absent or clearly disabled, and document the gaps in each feature report.

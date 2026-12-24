@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
+import { Avatar } from "@/components/app/avatar";
 import { Icon } from "@/components/ui/icon";
 import { apiRequest } from "@/lib/api/client";
 import { apiErrorMessage, fieldErrors } from "@/lib/api/types";
@@ -11,9 +12,11 @@ import type { OnboardingProfile } from "@/lib/workspace/types";
 export function OnboardingForm({
   initialProfile,
   organizationName,
+  redirectTo = "/workspace",
 }: {
   initialProfile: OnboardingProfile | null;
   organizationName: string;
+  redirectTo?: string;
 }) {
   const router = useRouter();
   const [name, setName] = useState(initialProfile?.name ?? "");
@@ -70,7 +73,7 @@ export function OnboardingForm({
       setGeneralError(apiErrorMessage(result.body, "We couldn't save your profile. Try again."));
       return;
     }
-    router.push("/workspace");
+    router.push(redirectTo);
     router.refresh();
   }
 
@@ -133,25 +136,51 @@ export function OnboardingForm({
         </div>
       </div>
 
-      <div className="field">
-        <label htmlFor="profile-avatar">Profile image URL <span className="optional-label">Optional</span></label>
-        <input
-          id="profile-avatar"
-          name="avatar_url"
-          autoComplete="url"
-          inputMode="url"
-          maxLength={2048}
-          placeholder="https://example.com/avatar.jpg"
-          value={avatarUrl}
-          onChange={(event) => setAvatarUrl(event.target.value)}
-          aria-invalid={Boolean(errors.avatar_url)}
-          aria-describedby={errors.avatar_url ? "profile-avatar-error" : "profile-avatar-hint"}
-        />
-        {errors.avatar_url ? (
-          <span className="field-error" id="profile-avatar-error">{errors.avatar_url}</span>
-        ) : (
-          <span className="field-hint" id="profile-avatar-hint">Paste a public link to an image. Leave blank to use your initials.</span>
-        )}
+      <div className="avatar-field">
+        <div className="avatar-field-preview">
+          <Avatar
+            email={initialProfile.organization_email}
+            name={name || initialProfile.organization_email}
+            size="xl"
+            src={avatarUrl}
+          />
+        </div>
+        <div className="field avatar-field-input">
+          <label htmlFor="profile-avatar">
+            Profile image URL <span className="optional-label">Optional</span>
+          </label>
+          <div className="avatar-input-row">
+            <input
+              id="profile-avatar"
+              name="avatar_url"
+              autoComplete="url"
+              inputMode="url"
+              maxLength={2048}
+              placeholder="https://example.com/avatar.jpg"
+              value={avatarUrl}
+              onChange={(event) => setAvatarUrl(event.target.value)}
+              aria-invalid={Boolean(errors.avatar_url)}
+              aria-describedby={errors.avatar_url ? "profile-avatar-error" : "profile-avatar-hint"}
+            />
+            {avatarUrl && (
+              <button
+                className="secondary-button avatar-remove"
+                type="button"
+                onClick={() => setAvatarUrl("")}
+              >
+                Remove image
+              </button>
+            )}
+          </div>
+          {errors.avatar_url ? (
+            <span className="field-error" id="profile-avatar-error">{errors.avatar_url}</span>
+          ) : (
+            <span className="field-hint" id="profile-avatar-hint">
+              Paste a public http(s) image link, or remove it to use your initials. This is
+              optional and is not required to complete setup.
+            </span>
+          )}
+        </div>
       </div>
 
       <div className="terms-block">
