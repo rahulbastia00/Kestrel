@@ -40,15 +40,20 @@ Base: `dev`. Audit: [FRONTEND_AUDIT.md](FRONTEND_AUDIT.md). All application sour
 - **Status:** Implemented and automated checks passing; backend gap report added. Merge target is local `dev` only.
 - **Scope:** Collapsible icon-rail shell, reusable breadcrumb header, profile menu and routes, optional safe avatar, dynamic setup checklist, real-data dashboard activity chart/calendar/stats, and real instant/scheduled meeting entry points. Details: [APP_SHELL_DASHBOARD_PROFILE_REPORT.md](APP_SHELL_DASHBOARD_PROFILE_REPORT.md).
 
-## Slice 4: Meetings
+## Slice 3c: Meetings, calendar, and guest access
 
-- **Branch:** `feat/frontend-meetings`.
-- **Objective:** List, create, inspect, cancel, and join meetings supported by the backend.
-- **Routes/components:** Meeting list, creation form, details/participants, lifecycle status and join affordance.
-- **APIs/database/docs:** Meeting and room-token endpoints; `meetings` records; `docs/features/meetings/livekit-meetings.md`.
-- **Validation and states:** Match serializer constraints; show asynchronous provisioning and failures. Do not claim live room success without configured workers and LiveKit.
-- **Checks:** Behavior tests and controlled real API flow. Live join verification only when available.
-- **Acceptance:** Meeting statuses and permitted actions reflect server responses.
+- **Branch:** `feat/meetings-calendar` (from local `dev` at `1ec2127`).
+- **Status:** Implemented and verified through automated checks and isolated browser/API/SQLite flows; details in [MEETINGS_CALENDAR_REPORT.md](MEETINGS_CALENDAR_REPORT.md).
+- **Scope:** `/meetings`, `/meetings/new`, `/meetings/[id]`, `/calendar`, and public `/meeting/guest`; real instant/scheduled creation, filters, pagination, cancellation confirmation, member/guest room-token requests, FullCalendar v6.1.19 month/week/day/year views with event details, and one-time guest links.
+- **Contract limits:** No meeting edit/delete/reschedule or participant/guest mutation endpoints exist, so calendar drag/drop and those actions are omitted/disabled. No live media client or live LiveKit/external email path is claimed.
+- **Checks:** Lint, typecheck, 43 Vitest tests across 5 files, production build; isolated browser/API/SQLite verification of creation, detail, cancellation, calendar, guest denial/success, and 390px responsive layout.
+
+## Slice 4: Meetings media follow-up
+
+- **Branch:** not started.
+- **Objective:** Add an actual LiveKit room client experience only after product approval and a configured non-production LiveKit service for live verification.
+- **Scope:** Join media flow for members and guests, reconnect/error states, and device handling; preserve the backend token eligibility rules validated in Slice 3c.
+- **Validation:** Live media join must be exercised with a controlled LocalKit/LiveKit environment before claiming success.
 
 ## Slice 5: Integrations
 

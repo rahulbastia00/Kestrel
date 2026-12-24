@@ -41,8 +41,13 @@ async function handle(request: Request, context: { params: Promise<{ path: strin
 
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE)?.value;
-  if (!token) return NextResponse.json({ detail: "Sign in to continue." }, { status: 401 });
-  const organizationId = cookieStore.get(ORGANIZATION_COOKIE)?.value ?? null;
+  const publicGuestTokenRoute = path === "meetings/guest-room-token" && method === "POST";
+  if (!token && !publicGuestTokenRoute) {
+    return NextResponse.json({ detail: "Sign in to continue." }, { status: 401 });
+  }
+  const organizationId = publicGuestTokenRoute
+    ? null
+    : (cookieStore.get(ORGANIZATION_COOKIE)?.value ?? null);
 
   const requestUrl = new URL(request.url);
   const page = requestUrl.searchParams.get("page");
@@ -68,7 +73,7 @@ async function handle(request: Request, context: { params: Promise<{ path: strin
 
   const result = await callBackend<unknown>(`/api/${path}${query}`, {
     method,
-    token,
+    token: publicGuestTokenRoute ? null : token,
     organizationId,
     body,
   });

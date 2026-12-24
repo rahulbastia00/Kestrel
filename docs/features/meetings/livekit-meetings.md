@@ -62,6 +62,12 @@ cd server
 - Reconciliation only touches room names with the `kstl-` prefix. Unknown rooms receive a ten-minute grace period before deletion to cover a room-create request interrupted before its database completion.
 - Test JWTs are verified locally with the SDK. SQLite tests do not prove PostgreSQL lock behavior or reach a LiveKit server.
 
+## Frontend experience
+
+The Next.js client implements `/meetings`, `/meetings/new`, `/meetings/[id]`, `/calendar`, and public `/meeting/guest` using only these contracts. Meeting pages list all paginated records, create instant/scheduled meetings, show participant snapshots, request creator/super-admin cancellation with confirmation, and request member/guest room tokens. FullCalendar v6.1.19 renders month/week/day/year views with real meetings, filters, status symbols/legend, and an event-details panel; drag/drop is disabled because no meeting update endpoint exists. Guest URLs are shown once after creation and the guest page reads the capability token from the URL fragment before asking the backend for a short-lived room token. No embedded LiveKit media player is included yet.
+
+See [MEETINGS_CALENDAR_REPORT.md](../../frontend/MEETINGS_CALENDAR_REPORT.md) for verification evidence and limitations.
+
 ## Verification
 
 From `server/`, run:

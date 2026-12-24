@@ -164,6 +164,23 @@ export async function loadMembershipsPage(
   return parsed ? { ok: true, status: result.status, data: parsed } : unreadable();
 }
 
+export async function loadAllMemberships(): Promise<ApiResult<MembershipRecord[]>> {
+  const first = await loadMembershipsPage(1);
+  if (!first.ok) return first;
+  const memberships = [...first.data.results];
+  let page = 1;
+  let hasNext = first.data.hasNext;
+  while (hasNext) {
+    page += 1;
+    if (page > MAX_GROUP_PAGES) return unreadable();
+    const next = await loadMembershipsPage(page);
+    if (!next.ok) return next;
+    memberships.push(...next.data.results);
+    hasNext = next.data.hasNext;
+  }
+  return { ok: true, status: first.status, data: memberships };
+}
+
 export async function loadInvitationsPage(
   page = 1,
 ): Promise<ApiResult<Paginated<InvitationRecord>>> {

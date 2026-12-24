@@ -66,3 +66,24 @@ export function isActiveMeeting(meeting: MeetingRecord, now = Date.now()): boole
   const end = new Date(meeting.endsAt).getTime();
   return Number.isFinite(start) && Number.isFinite(end) && start <= now && now <= end;
 }
+
+export function toDateTimeLocalValue(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  return `${year}-${month}-${day}T${hours}:${minutes}`;
+}
+
+export function defaultScheduleInputs(): { startsAt: string; endsAt: string } {
+  const start = new Date();
+  start.setDate(start.getDate() + 1);
+  start.setHours(10, 0, 0, 0);
+  const end = new Date(start);
+  end.setHours(11, 0, 0, 0);
+  return {
+    startsAt: toDateTimeLocalValue(start),
+    endsAt: toDateTimeLocalValue(end),
+  };
+}
