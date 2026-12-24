@@ -47,3 +47,17 @@ Verified against an isolated SQLite Django instance on `127.0.0.1:8010` and Next
 - All paginated meeting pages were requested with validated `?page=` values and aggregated client-side for dashboard/meeting list/calendar.
 - The public guest page correctly surfaced the backend `room not ready` error before readiness and issued a short-lived room token after the controlled test meeting was marked `READY` inside its join window; no live media session or LiveKit worker provisioning was claimed.
 - Backend source was unchanged, so the previous 61-test backend result remains the latest backend suite run. Frontend: lint, typecheck, 43 tests across 5 files, and production build pass. See [MEETINGS_CALENDAR_REPORT.md](MEETINGS_CALENDAR_REPORT.md).
+
+## 2026-12-24 addendum: team management refinement
+
+The `feat/team-management-refinement` slice integrated the existing organization contracts under the unified `/team/*` routes without adding backend endpoints: it loads all paginated memberships and groups through `GET /api/kestrel/organizations/memberships` and `GET /api/kestrel/organizations/groups` for client-side search/filter/pagination, keeps `PATCH /api/kestrel/organizations/memberships/{id}/role` behind confirmation, posts normalized invite batches to `POST /api/kestrel/organizations/invites` with singular `group_id`, and lists invitations from `GET /api/kestrel/organizations/invites`.
+
+Verified against the same isolated SQLite Django instance on `127.0.0.1:8010` and Next.js production on `127.0.0.1:3010` with synthetic accounts:
+
+- `/team/members` rendered both synthetic memberships and derived group chips; `/team/members/[id]` promoted and demoted `member@example.com` through confirmation dialogs with persisted backend success messages.
+- `/team/groups` created `Launch Team` and reloaded the directory with a derived count of `0`; `Design` detail showed its derived member link and count `1`.
+- `/team/invite` normalized and deduplicated `NewTeammate@Example.com, newteammate@example.com\nhost@example.com` into two addresses, showed two queued results, and cleared the input.
+- `/team/invitations` displayed recipient/organization/group/status/created/expires/actions columns, pending queued rows, `None available` actions, and no fake resend/revoke controls.
+- `/team`, `/members`, `/groups`, and `/invites` redirected to `/team/members`, `/team/members`, `/team/groups`, and `/team/invitations` respectively.
+
+Backend source was unchanged, so the previous 61-test backend result remains the latest backend suite run. Frontend: lint, typecheck, 55 tests across 5 files, and production build pass. See [TEAM_MANAGEMENT_REPORT.md](TEAM_MANAGEMENT_REPORT.md).

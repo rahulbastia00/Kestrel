@@ -37,6 +37,14 @@ export function breadcrumbsForPath(pathname: string): Crumb[] {
     ];
   }
   if (segments[0] === "groups" || (segments[0] === "team" && segments[1] === "groups")) {
+    const groupId = segments[0] === "groups" ? segments[1] : segments[2];
+    if (groupId && UUID_PATTERN.test(groupId)) {
+      return [
+        { label: "Team Management", href: "/team/members" },
+        { label: "Groups", href: "/team/groups" },
+        { label: "Group Details" },
+      ];
+    }
     return [
       { label: "Team Management", href: "/team/members" },
       { label: "Groups" },
@@ -51,7 +59,14 @@ export function breadcrumbsForPath(pathname: string): Crumb[] {
   if (segments[0] === "team" && segments[1] === "invite") {
     return [
       { label: "Team Management", href: "/team/members" },
+      { label: "Invitations", href: "/team/invitations" },
       { label: "Invite Members" },
+    ];
+  }
+  if (segments[0] === "team" && segments.length === 1) {
+    return [
+      { label: "Team Management", href: "/team/members" },
+      { label: "Members" },
     ];
   }
   if (segments[0] === "calendar") return [{ label: "Calendar" }];

@@ -95,3 +95,5 @@ The 2026-12-24 `feat/organization-rbac` slice adds protected Members, Groups, an
 ## Current integration state
 
 `dev` contains `3c5fa52`; the documentation commits and later guide corrections are also present in the current `dev` history. No push was made. `main` is unchanged. The primary worktree is clean after this guide is committed. The separate pre-existing worktree remains available on `feat/frontend-foundation` and was not removed.
+
+The 2026-12-24 `feat/meetings-calendar` slice adds meeting list/scheduling/detail/cancel, FullCalendar calendar views, public guest access, and tests; see [MEETINGS_CALENDAR_REPORT.md](MEETINGS_CALENDAR_REPORT.md). The 2026-12-24 `feat/team-management-refinement` slice unifies Members, Groups, and Invitations under `/team/*`, adds derived member/group detail views, a shared bulk invite workflow, legacy redirects, and tests; see [TEAM_MANAGEMENT_REPORT.md](TEAM_MANAGEMENT_REPORT.md).

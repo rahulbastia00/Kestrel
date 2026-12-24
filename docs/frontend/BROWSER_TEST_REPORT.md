@@ -45,3 +45,16 @@ Chrome DevTools verified `feat/meetings-calendar` against Next.js production on 
 - Public `/meeting/guest` worked without a signed-in session: it showed the backend `room not ready` denial, then returned a short-lived room token when the isolated test meeting was marked `READY` within its join window. The access token was read only from the URL fragment.
 - Mobile emulation at 390 × 844 after the responsive grid fix showed `innerWidth === scrollWidth === 390` on `/meetings`, `/meetings/new`, `/meetings/[id]`, `/calendar`, and `/workspace`.
 - No live LiveKit media session, worker-based room provisioning, or external email delivery was configured or claimed. See [MEETINGS_CALENDAR_REPORT.md](MEETINGS_CALENDAR_REPORT.md).
+
+## 2026-12-24 addendum: team management refinement
+
+Chrome DevTools verified `feat/team-management-refinement` against Next.js production on `127.0.0.1:3010` and isolated Django on `127.0.0.1:8010` with synthetic accounts:
+
+- `/team/members` displayed the Members heading, tabs, 6-column table, both memberships, derived group chips, and page summary; the row action menu opened with View details and a role action without clipping; 390 × 844 mobile emulation had `scrollWidth === innerWidth === 390`.
+- `/team/members/[id]` showed membership details and a group link; role promotion/demotion used confirmation dialogs, displayed backend success messages, and updated status badges.
+- `/team/groups` created `Launch Team`, reloaded with derived count `0`, and displayed the gap note; `/team/groups/[id]` showed read-only details, breadcrumb `Team Management / Groups / Group Details`, and derived member links/counts.
+- `/team/invite` showed breadcrumb `Team Management / Invitations / Invite Members` and active Invitations tab; submitting normalized duplicate addresses with `Design` produced two per-address queued results and no raw token display.
+- `/team/invitations` showed the 7-column table, pending queued rows, `None available` actions, and explicit resend/revoke limitation copy with no fake buttons.
+- `/team`, `/members`, `/groups`, and `/invites` redirected to the expected `/team/*` routes with no horizontal overflow at 1366px.
+
+Backend source was unchanged. See [TEAM_MANAGEMENT_REPORT.md](TEAM_MANAGEMENT_REPORT.md).

@@ -83,10 +83,11 @@ export function Pagination({
   disabled?: boolean;
 }) {
   if (count === 0) return null;
+  const nounLabel = count === 1 && noun.endsWith("s") ? noun.slice(0, -1) : noun;
   return (
     <nav className="pagination" aria-label={`${noun} pagination`}>
       <p className="pagination-summary">
-        Page {page} · {count} {noun}
+        Page {page} · {count} {nounLabel}
       </p>
       {(hasPrevious || hasNext) && (
         <div className="pagination-actions">
