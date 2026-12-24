@@ -32,3 +32,16 @@ Chrome DevTools verified the `feat/organization-rbac` slice with synthetic accou
 - **Console/errors:** no unexpected client exceptions were observed; deliberate denied role changes and duplicate/unsupported requests returned expected JSON errors.
 
 No external email delivery, provider workers, or LiveKit services were used. See [ORGANIZATION_RBAC_REPORT.md](ORGANIZATION_RBAC_REPORT.md).
+
+
+## 2026-12-24 addendum: meetings, calendar, and guest access
+
+Chrome DevTools verified `feat/meetings-calendar` against Next.js production on `127.0.0.1:3010` and isolated Django on `127.0.0.1:8010` with synthetic accounts:
+
+- Dashboard displayed real meeting totals, 7-day activity, compact calendar statuses, upcoming meeting, and recent canceled meeting.
+- Instant meeting created from the dashboard reached a real meeting detail page; scheduled meeting creation from `/meetings/new` accepted agenda, time window, participant, and guest rows, then displayed the created meeting and one-time guest link.
+- Meeting detail rendered real participant/guest snapshot data, opened the cancel confirmation dialog, and persisted `CANCELED` after confirmation.
+- `/meetings` and `/calendar` rendered real backend records, filters, and FullCalendar month/week/day/year controls; selecting an event opened the details side panel. Drag/drop remained disabled with an explanatory note.
+- Public `/meeting/guest` worked without a signed-in session: it showed the backend `room not ready` denial, then returned a short-lived room token when the isolated test meeting was marked `READY` within its join window. The access token was read only from the URL fragment.
+- Mobile emulation at 390 × 844 after the responsive grid fix showed `innerWidth === scrollWidth === 390` on `/meetings`, `/meetings/new`, `/meetings/[id]`, `/calendar`, and `/workspace`.
+- No live LiveKit media session, worker-based room provisioning, or external email delivery was configured or claimed. See [MEETINGS_CALENDAR_REPORT.md](MEETINGS_CALENDAR_REPORT.md).

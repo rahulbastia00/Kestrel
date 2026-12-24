@@ -2,7 +2,7 @@
 
 This document is a verified guide to Kestrel's development history, current architecture, code-reading order, implemented features, remaining work, and human verification steps. It is written for a developer who wants to understand the repository without relying on an AI coding agent.
 
-**Verification snapshot:** 2026-12-24. The repository was on `dev` at commit `1928835` with local uncommitted fixes and a new `start-kestrel.sh` (see [Uncommitted work](#uncommitted-work-2026-12-24)). Historical claims below come from Git objects, source files, tests, and commands actually run; they do not come from commit messages alone.
+**Verification snapshot:** 2026-12-24. The detailed audit below was originally captured at `1928835`; later commits and feature branches are summarized in [Current state update](#current-state-update--2026-12-24-frontend-build-out). Historical claims below come from Git objects, source files, tests, and commands actually run; they do not come from commit messages alone.
 
 **Status labels used in this document:**
 
@@ -13,6 +13,20 @@ This document is a verified guide to Kestrel's development history, current arch
 - **Replaced or retired** — superseded by a later decision or removed from the active tree.
 
 Existing feature, schema, API, design, and frontend documents remain authoritative for their own scope. This document links to them instead of duplicating their full contents.
+
+---
+
+## Current state update — 2026-12-24 frontend build-out
+
+This section supersedes older statements below that say the workspace shell, organization UI, profile, meetings, calendar, or guest route do not exist. The earlier sections are retained as a dated audit of the backend/startup state at `1928835`.
+
+- **Workspace authentication foundation:** commit `58c1e5f`, merged in `3951713`. Added `GET /api/auth/me`, `POST /api/auth/resend-otp`, invitation-aware signup, HttpOnly organization selection, allowlisted `/api/kestrel/[...path]` proxy, `/workspace`, `/onboarding`, and shell. The previously uncommitted backend hardening fixes from the audit were incorporated before/with this slice.
+- **Organization/RBAC management:** commit `958658d`, merged in `83591ac`. Added `/members`, `/groups`, `/invites`, public `/invite` acceptance, invitation link generation using `APP_BASE_URL`, pagination proxy support, and real role/group/invite flows with no unsupported mutations. See [ORGANIZATION_RBAC_REPORT.md](frontend/ORGANIZATION_RBAC_REPORT.md).
+- **Application shell, dashboard, profile:** commit `c7de4fd`, merged in `1ec2127`. Added icon-rail hover/pin sidebar, reusable breadcrumb header, `/profile`, `/profile/edit`, `/settings/account`, optional safe avatar, dynamic setup checklist, real-data dashboard chart/calendar/stats, and meeting entry actions. See [APP_SHELL_DASHBOARD_PROFILE_REPORT.md](frontend/APP_SHELL_DASHBOARD_PROFILE_REPORT.md).
+- **Meetings, calendar, guest access:** feature branch `feat/meetings-calendar` from `1ec2127`. Added `/meetings`, `/meetings/new`, `/meetings/[id]`, `/calendar` (FullCalendar 6.1.19), public `/meeting/guest`, meeting/calendar components and tests, and a narrowly public guest-room-token proxy exception. Verified against isolated Django/Next/SQLite; backend source unchanged. See [MEETINGS_CALENDAR_REPORT.md](frontend/MEETINGS_CALENDAR_REPORT.md).
+- **Backend gaps:** all pending backend capabilities are catalogued in the ten-part [BACKEND_CAPABILITY_GAP_REPORT.md](frontend/BACKEND_CAPABILITY_GAP_REPORT.md); no backend changes were made for them and approval remains pending.
+- **Current checks:** frontend lint, typecheck, 43 Vitest tests across 5 files, and production build pass for the meetings/calendar slice. Latest full backend run was 61 tests passing before that slice; backend tests were not rerun because no backend source changed.
+- **Current limitations:** no embedded LiveKit media client; no meeting edit/delete/reschedule, participant/guest mutation, group rename/delete/member assignment, member suspend/remove, invitation resend/revoke, organization rename, or login email OTP change. Unsupported controls are disabled/omitted and documented.
 
 ---
 
@@ -38,6 +52,10 @@ The product contract is recorded in [docs/PRODUCT.md](PRODUCT.md) and the visual
 | **2026-12-21 — frontend audit and documentation organization (`31575fc`, `bbc3b6b`, `b32bca6`, `1beaa31`)** | Backend docs and implementation only; conflicting `client/docs/DESIGN.md` draft in a separate branch. | Added frontend audit/implementation plan, reorganized canonical docs into `docs/features/`, `docs/database/`, `docs/api/`, and `docs/architecture/`, selected the Loom-inspired light design (`docs/design/DESIGN.md`), and removed the rejected Linear-style design from the separate worktree in `9852dad`. | **Current documentation structure**; the separate worktree/branch `feat/frontend-foundation` is preserved and not merged into `dev`. |
 | **2026-12-21 — Next.js 16 authentication slice (`3c5fa52`, `ec77a47`, `1928835`)** | No frontend application in `dev`. | Added Next.js 16.5.3 App Router client with login, signup, email verification, completion screen, server-side API route handler, HttpOnly cookies, responsive styling, component tests, and frontend guides. | **Implemented and verified** for the authentication slice; workspace pages are not implemented. |
 | **2026-12-24 — local verification fixes (uncommitted)** | Backend/startup/doc issues found during discovery and live testing. | Fixed malformed tenant header 500, missing-profile 500, stale terminal probe-job requeue; added regression tests; added `start-kestrel.sh`; updated startup docs. | **Uncommitted working-tree changes**; see [Uncommitted work](#uncommitted-work-2026-12-24). No commit or push was made. |
+| **2026-12-24 — workspace auth foundation (`58c1e5f`, merge `3951713`)** | Auth-only frontend at `1928835`. | Added membership discovery, resend OTP, organization selection/session proxy, `/workspace`, `/onboarding`, protected `(app)` layout, and backend hardening. | **Implemented and verified**; see [WORKSPACE_AUTH_FOUNDATION_REPORT.md](frontend/WORKSPACE_AUTH_FOUNDATION_REPORT.md). |
+| **2026-12-24 — organization RBAC (`958658d`, merge `83591ac`)** | Workspace shell only. | Added `/members`, `/groups`, `/invites`, `/invite` acceptance, invitation link fix, pagination forwarding, and RBAC tests. | **Implemented and verified** within existing backend contracts; see [ORGANIZATION_RBAC_REPORT.md](frontend/ORGANIZATION_RBAC_REPORT.md). |
+| **2026-12-24 — shell, dashboard, profile (`c7de4fd`, merge `1ec2127`)** | Basic workspace shell/nav. | Added collapsible icon rail, breadcrumb header, profile/account routes, safe avatar, setup checklist, and real-data dashboard aggregation. | **Implemented and verified**; see [APP_SHELL_DASHBOARD_PROFILE_REPORT.md](frontend/APP_SHELL_DASHBOARD_PROFILE_REPORT.md). |
+| **2026-12-24 — meetings, calendar, guest (`feat/meetings-calendar`)** | Dashboard links but no meeting UI or guest route. | Added meeting list/create/detail/cancel/join, FullCalendar calendar, public guest route, proxy guest exception, tests. | **Implemented and verified** in isolated stack; local merge to `dev` pending at time of this note; see [MEETINGS_CALENDAR_REPORT.md](frontend/MEETINGS_CALENDAR_REPORT.md). |
 
 ### A.3 Current implementation status by capability
 
@@ -137,11 +155,17 @@ The "Branch/ref" column uses the refs actually present or the branch that introd
 | Next.js auth slice | `feat/next16-foundation` (`3c5fa52`) | `3c5fa52` `feat(frontend): add API-backed authentication experience` | Add Next.js 16 client, auth pages/forms, API proxy route handler, HttpOnly cookie session handling, tests, frontend setup and reports. | `client/package.json`, `client/src/app/*`, `client/src/components/auth/*`, `client/src/lib/auth/*`, `client/tests/login-form.test.tsx`, `docs/frontend/FRONTEND_SETUP.md` |
 | Frontend review docs | `dev` | `ec77a47` `docs(frontend): add human review guide`; `1928835` `docs(frontend): correct review history details` | Add and correct the human review guide and documentation index. | `docs/frontend/FRONTEND_HUMAN_REVIEW_GUIDE.md`, `docs/README.md` |
 | Separate design-doc removal | `feat/frontend-foundation` (separate worktree, not merged) | `9852dad` `docs: remove conflicting client design reference` | Delete the rejected Linear-inspired `client/docs/DESIGN.md` only in that worktree; preserve the worktree's other files. | `client/docs/DESIGN.md` in that worktree |
+| Workspace auth foundation | `feat/workspace-auth-foundation` (`58c1e5f`), merged by `3951713` | `58c1e5f` `feat: add workspace auth foundation and OTP resend`; `3951713` merge | Add `/api/auth/me`, resend OTP, invitation-aware signup, organization session/proxy handlers, `/workspace`, `/onboarding`, shell. | `server/accounts/*`, `client/src/app/api/*`, `client/src/app/(app)/*`, `client/tests/workspace.test.tsx` |
+| Organization/RBAC management | `feat/organization-rbac` (`958658d`), merged by `83591ac` | `958658d` `feat: add organization RBAC management and invite acceptance`; `83591ac` merge | Add Members/Groups/Invitations routes, invite acceptance route, pagination proxy, invitation link generation. | `client/src/app/(app)/{members,groups,invites}/*`, `client/src/app/invite/*`, `client/src/components/app/*`, `server/organizations/views.py` |
+| App shell, dashboard, profile | `feat/app-shell-profile` (`c7de4fd`), merged by `1ec2127` | `c7de4fd` `feat: refine app shell dashboard and profile experience`; `1ec2127` merge | Add hover/pin icon sidebar, breadcrumb AppHeader, profile/account routes, safe avatar, setup checklist, real-data dashboard. | `client/src/components/app/{app-shell,app-header,profile-menu,avatar,dashboard}/*`, `client/src/app/(app)/{profile,settings}/*`, `client/src/lib/meetings/*` |
+| Meetings, calendar, guest access | `feat/meetings-calendar` | uncommitted at this report update; conventional commit and merge to local `dev` follow | Add meeting list/create/detail/cancel/join, FullCalendar views, public guest route, tests. | `client/src/app/(app)/{meetings,calendar}/*`, `client/src/app/meeting/guest/*`, `client/src/components/meetings/*`, `client/src/components/ui/confirm-dialog.tsx` |
 | Stash-only state | `refs/stash` | `08b4a57` and parent objects | Local stash created before the frontend work; not part of `dev`. Do not assume its content is production state. | not on current branch |
 
-### B.3 Uncommitted work (2026-12-24)
+### B.3 Historical working tree before workspace foundation (2026-12-24 audit)
 
-These changes exist in the working tree of the primary checkout on `dev` (`1928835`) and are **not committed or pushed**:
+> **Historical note:** this section recorded the working tree at `1928835`. Those backend fixes and startup docs were subsequently incorporated into the workspace-auth foundation commits (`58c1e5f`). Current uncommitted feature work is on `feat/meetings-calendar` and is documented above and in its feature report.
+
+The audit listed these changes in the working tree at that time:
 
 | File | Purpose |
 | --- | --- |
@@ -845,7 +869,7 @@ npm test
 npm run build
 ```
 
-Expected baseline on 2026-12-24: Django system check no issues; no migration changes; **52 backend tests pass**; ESLint and TypeScript pass; **5 frontend tests pass**. Production Next build passed earlier before frontend changes; rerun when needed in a clean checkout or stop the dev server if Next reports a dev lock.
+Expected baseline on 2026-12-24 after the frontend build-out: Django system check no issues; no migration changes; **61 backend tests pass** (latest backend run before the meetings/calendar frontend-only slice); ESLint and TypeScript pass; **43 frontend tests across 5 files pass**; production Next build passes. Rerun all suites from a clean checkout or stop a dev server if Next reports a dev lock.
 
 ### H.3 Manual API checks (after startup)
 

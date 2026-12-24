@@ -33,3 +33,17 @@ Verified against an isolated SQLite Django instance on `127.0.0.1:8010` and Next
 - The generated invitation link was read from the local encrypted outbox; raw tokens were not returned in API responses or rendered in the UI.
 
 Backend: 61 tests pass, `check` passes, and `makemigrations --check --dry-run` reports no changes. Frontend: lint, typecheck, 27 tests, and production build pass. External Resend delivery and provider workers remain unverified. See [ORGANIZATION_RBAC_REPORT.md](ORGANIZATION_RBAC_REPORT.md).
+
+
+## 2026-12-24 addendum: meetings, calendar, and guest access
+
+The `feat/meetings-calendar` slice integrated the existing meeting contracts through the same-origin allowlisted proxy: paginated meeting list, instant/scheduled creation with participant and guest payloads, meeting detail, creator/super-admin cancellation, member room-token minting, and the public guest-room-token route. The proxy allows `POST /api/kestrel/meetings/guest-room-token` without session or tenant forwarding; all other routes still require the HttpOnly session and forward the selected organization server-side.
+
+Verified against an isolated SQLite Django instance on `127.0.0.1:8010` and Next.js production on `127.0.0.1:3010` with synthetic accounts:
+
+- Creating an instant meeting from the dashboard returned a real `PROVISIONING` meeting with one participant snapshot.
+- Scheduling a meeting with a participant and guest returned `SCHEDULED` with one-time guest capabilit(ies); the raw guest token was never returned by list/detail responses or written to reports.
+- Canceling through the detail confirmation dialog moved the meeting to `CANCELED` in isolated SQLite.
+- All paginated meeting pages were requested with validated `?page=` values and aggregated client-side for dashboard/meeting list/calendar.
+- The public guest page correctly surfaced the backend `room not ready` error before readiness and issued a short-lived room token after the controlled test meeting was marked `READY` inside its join window; no live media session or LiveKit worker provisioning was claimed.
+- Backend source was unchanged, so the previous 61-test backend result remains the latest backend suite run. Frontend: lint, typecheck, 43 tests across 5 files, and production build pass. See [MEETINGS_CALENDAR_REPORT.md](MEETINGS_CALENDAR_REPORT.md).
