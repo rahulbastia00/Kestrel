@@ -101,6 +101,26 @@ describe("Application shell and profile refinements", () => {
       { label: "Members", href: "/team/members" },
       { label: "Member Details" },
     ]);
+    expect(breadcrumbsForPath("/team/groups")).toEqual([
+      { label: "Team Management", href: "/team/members" },
+      { label: "Groups" },
+    ]);
+    expect(
+      breadcrumbsForPath("/team/groups/44444444-4444-4444-8444-444444444444"),
+    ).toEqual([
+      { label: "Team Management", href: "/team/members" },
+      { label: "Groups", href: "/team/groups" },
+      { label: "Group Details" },
+    ]);
+    expect(breadcrumbsForPath("/team/invitations")).toEqual([
+      { label: "Team Management", href: "/team/members" },
+      { label: "Invitations" },
+    ]);
+    expect(breadcrumbsForPath("/team/invite")).toEqual([
+      { label: "Team Management", href: "/team/members" },
+      { label: "Invitations", href: "/team/invitations" },
+      { label: "Invite Members" },
+    ]);
     expect(breadcrumbsForPath("/calendar")).toEqual([{ label: "Calendar" }]);
     expect(breadcrumbsForPath("/meetings/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")).toEqual([
       { label: "Meetings", href: "/meetings" },
