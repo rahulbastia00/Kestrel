@@ -54,6 +54,7 @@ class EmailOutboxTests(TestCase):
 
         request = urlopen.call_args.args[0]
         self.assertEqual(request.get_header("Idempotency-key"), "otp:challenge-2")
+        self.assertEqual(request.get_header("User-agent"), "Kestrel/1.0")
         self.assertEqual(urlopen.call_args.kwargs["timeout"], 10)
 
     @override_settings(RESEND_API_KEY="test-resend-key")

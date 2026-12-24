@@ -9,7 +9,8 @@ See [Product](PRODUCT.md) for confirmed product facts and the current RBAC bound
 - [Database](database/): schema and relationship notes for backend models.
 - [Features](features/): one cross-layer guide for each product feature.
 - [Design](design/): authoritative frontend design reference.
-- [Frontend](frontend/): audit, implementation sequence, setup, verification, and review records. Start with [setup](frontend/FRONTEND_SETUP.md), [audit](frontend/FRONTEND_AUDIT.md), and [implementation plan](frontend/FRONTEND_IMPLEMENTATION_PLAN.md). Verification reports live in [API integration](frontend/API_INTEGRATION_TEST_REPORT.md) and [browser testing](frontend/BROWSER_TEST_REPORT.md); the [human review guide](frontend/FRONTEND_HUMAN_REVIEW_GUIDE.md) records the file inventory and Git history.
+- [Project development history and reading roadmap](PROJECT_DEVELOPMENT_HISTORY_AND_READING_ROADMAP.md): chronological Git history, current architecture diagrams, code-reading sequence, feature-to-code map, technical roadmap, known issues, and human verification checklist.
+- [Frontend](frontend/): audit, implementation sequence, setup, verification, and review records. Start with [setup](frontend/FRONTEND_SETUP.md), [audit](frontend/FRONTEND_AUDIT.md), and [implementation plan](frontend/FRONTEND_IMPLEMENTATION_PLAN.md). Verification reports live in [API integration](frontend/API_INTEGRATION_TEST_REPORT.md) and [browser testing](frontend/BROWSER_TEST_REPORT.md); the [human review guide](frontend/FRONTEND_HUMAN_REVIEW_GUIDE.md) records the file inventory and Git history. The reports and review guide are dated 2026-12-21 snapshots; the development-history roadmap records the later 2026-12-24 verification.
 - [Decisions](decisions/): architecture decision records.
 
 ## Canonical design reference

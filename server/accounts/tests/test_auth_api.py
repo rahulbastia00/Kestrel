@@ -5,6 +5,7 @@ from django.core.cache import cache
 from django.test import TestCase, override_settings
 
 from accounts.models import EmailOTP, User
+from accounts.services import access_token_for
 from notifications.models import EmailDelivery
 from organizations.models import Membership, OnboardingProfile, Organization
 
@@ -163,6 +164,46 @@ class SignupBehaviorTests(TestCase):
         self.assertIsNotNone(profile.terms_accepted_at)
         self.assertEqual(profile.status, OnboardingProfile.Status.COMPLETE)
         self.assertEqual(Organization.objects.get(pk=first_org.pk).status, Organization.Status.ACTIVE)
+
+    @patch("accounts.services.secrets.randbelow", return_value=123456)
+    def test_patching_a_missing_onboarding_profile_returns_not_found(self, _randbelow):
+        token, organization = self._verified_account("missing-profile@rahulbastia.tech")
+        OnboardingProfile.objects.filter(organization=organization).delete()
+
+        response = self.client.patch(
+            "/api/onboarding/profile",
+            {"name": "Someone"},
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Bearer {token}",
+            HTTP_X_ORGANIZATION_ID=str(organization.pk),
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {"detail": "Profile not found."})
+
+    @patch("accounts.services.secrets.randbelow", return_value=123456)
+    def test_expired_bearer_token_is_rejected(self, _randbelow):
+        import time
+        from unittest.mock import patch as mock_patch
+
+        self._signup("expired-token@rahulbastia.tech")
+        verified = self.client.post(
+            "/api/auth/verify-email",
+            {"email": "expired-token@rahulbastia.tech", "code": "123456"},
+            content_type="application/json",
+        )
+        self.assertEqual(verified.status_code, 200)
+        user = User.objects.get(email="expired-token@rahulbastia.tech")
+        with mock_patch("django.core.signing.time.time", return_value=time.time() - 1801):
+            expired_token = access_token_for(user)
+
+        response = self.client.get(
+            "/api/onboarding/profile",
+            HTTP_AUTHORIZATION=f"Bearer {expired_token}",
+            HTTP_X_ORGANIZATION_ID=verified.json()["organization_id"],
+        )
+
+        self.assertEqual(response.status_code, 401)
 
     def _signup(self, email):
         response = self.client.post(

@@ -4,7 +4,7 @@ Kestrel's backend lives in `server/`. It uses Django, Django REST Framework, and
 
 ## Documentation
 
-The cross-layer documentation index is [docs/README.md](docs/README.md).
+The cross-layer documentation index is [docs/README.md](docs/README.md). For the end-to-end development history, architecture diagrams, reading order, roadmap, and human verification checklist, start with [Project development history and reading roadmap](docs/PROJECT_DEVELOPMENT_HISTORY_AND_READING_ROADMAP.md).
 
 ## Backend feature guides
 
@@ -38,3 +38,15 @@ if [ ! -f .env ]; then cp .env.example .env; fi
 ```
 
 Keep `server/.env` out of version control.
+
+## Start the local development stack
+
+After installing the client and backend dependencies and configuring `server/.env`, run this from the repository root:
+
+```sh
+./start-kestrel.sh
+```
+
+The script validates required `server/.env` configuration without printing secrets, checks PostgreSQL connectivity and `manage.py migrate --check`, and probes LiveKit with the configured credentials. It reuses a running Kestrel Next.js client on `KESTREL_CLIENT_PORT` only when it is verified as this `client/` directory with the expected `KESTREL_API_URL`; otherwise it starts the client or fails clearly if the port belongs to another process. It reuses or starts a LiveKit Docker container, then starts Django and the email outbox, meeting room lifecycle, and integration probe workers, waiting for HTTP readiness and stopping tracked processes on Ctrl+C.
+
+PostgreSQL must already be available and migrated at the `DATABASE_URL` configured in `server/.env`; the script checks the schema state but does not create, reset, or modify a database. `RESEND_API_KEY` may be left empty for local checks: queued mail fails safely with `missing_api_key` instead of calling Resend. See the [human verification checklist](docs/PROJECT_DEVELOPMENT_HISTORY_AND_READING_ROADMAP.md#section-h--human-verification-checklist) for local setup details.

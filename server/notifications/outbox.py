@@ -69,6 +69,7 @@ def _send_via_resend(delivery, payload):
             "Authorization": "Bearer " + settings.RESEND_API_KEY,
             "Content-Type": "application/json",
             "Idempotency-Key": delivery.idempotency_key,
+            "User-Agent": "Kestrel/1.0",
         },
         method="POST",
     )

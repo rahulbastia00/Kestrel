@@ -1,15 +1,21 @@
+import uuid
+
 from rest_framework.permissions import BasePermission
 
-from organizations.models import Membership, OnboardingProfile
+from organizations.models import Membership
 
 
 class HasOrganizationTenant(BasePermission):
     def has_permission(self, request, view):
         if not request.user.is_authenticated:
             return False
-        organization_id = request.headers.get("X-Organization-ID")
+        raw_organization_id = request.headers.get("X-Organization-ID")
         memberships = Membership.objects.filter(user_id=request.user.pk, status=Membership.Status.ACTIVE)
-        if organization_id:
+        if raw_organization_id:
+            try:
+                organization_id = uuid.UUID(raw_organization_id.strip())
+            except (ValueError, AttributeError):
+                return False
             memberships = memberships.for_organization(organization_id)
         else:
             ids = list(memberships.values_list("organization_id", flat=True)[:2])

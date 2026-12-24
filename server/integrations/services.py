@@ -35,11 +35,21 @@ def save_connection(*, organization, actor, values, request_id=None):
 
 def enqueue_probe(connection, *, request_id=None):
     digest = hashlib.sha256(connection.encrypted_credentials.encode("utf-8")).hexdigest()[:24]
-    return IntegrationProbeJob.objects.for_organization(connection.organization_id).get_or_create(
+    now = timezone.now()
+    job, created = IntegrationProbeJob.objects.for_organization(connection.organization_id).get_or_create(
         idempotency_key=f"integration-probe:{connection.pk}:{digest}",
         defaults={"organization_id": connection.organization_id, "connection": connection,
-            "available_at": timezone.now(), "correlation_id": request_id},
-    )[0]
+            "available_at": now, "correlation_id": request_id},
+    )
+    if not created and job.status in {IntegrationProbeJob.Status.COMPLETED, IntegrationProbeJob.Status.FAILED}:
+        job.status = IntegrationProbeJob.Status.PENDING
+        job.attempts = 0
+        job.available_at = now
+        job.claimed_at = None
+        job.last_error_code = ""
+        job.correlation_id = request_id
+        job.save(update_fields=["status", "attempts", "available_at", "claimed_at", "last_error_code", "correlation_id", "updated_at"])
+    return job
 
 
 def process_next_probe():

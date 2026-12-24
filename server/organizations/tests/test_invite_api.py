@@ -100,6 +100,14 @@ class OrganizationAccessTests(TestCase):
                     created_by=self.owner_membership, expires_at=timezone.now() + timedelta(days=1),
                 )
 
+    def test_invalid_organization_header_is_rejected_without_a_server_error(self):
+        response = self.client.get(
+            "/api/organizations/groups",
+            HTTP_AUTHORIZATION=self.auth["HTTP_AUTHORIZATION"],
+            HTTP_X_ORGANIZATION_ID="not-a-uuid",
+        )
+        self.assertEqual(response.status_code, 403)
+
     def test_member_cannot_invite_or_change_roles_and_orgs_are_isolated(self):
         member = User.objects.create_user(email="member@example.com", password="Strong-password-123", is_active=True)
         member.email_verified_at = timezone.now()

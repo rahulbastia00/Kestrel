@@ -71,6 +71,32 @@ class IntegrationRouteBehaviorTests(TestCase):
 
     @override_settings(INTEGRATION_FERNET_KEY=Fernet.generate_key().decode("ascii"))
     @patch("integrations.probes.probe_github")
+    def test_manual_probe_requeues_a_completed_job(self, probe):
+        response = self.client.post(
+            "/api/organizations/integrations",
+            {"provider": "GITHUB", "target_repo": "kestrel/private", "credentials": {"access_token": "token"}},
+            content_type="application/json", **self.auth,
+        )
+        self.assertEqual(response.status_code, 201)
+        connection_id = response.json()["id"]
+        self.assertTrue(process_next_probe())
+        self.assertEqual(probe.call_count, 1)
+
+        requeued = self.client.post(
+            f"/api/organizations/integrations/{connection_id}/probe",
+            {}, content_type="application/json", **self.auth,
+        )
+
+        self.assertEqual(requeued.status_code, 202)
+        self.assertEqual(requeued.json()["status"], "PENDING")
+        self.assertTrue(process_next_probe())
+        self.assertEqual(probe.call_count, 2)
+        job = IntegrationProbeJob.objects.get(organization=self.organization)
+        self.assertEqual(job.status, IntegrationProbeJob.Status.COMPLETED)
+        self.assertEqual(job.attempts, 1)
+
+    @override_settings(INTEGRATION_FERNET_KEY=Fernet.generate_key().decode("ascii"))
+    @patch("integrations.probes.probe_github")
     def test_successful_probe_marks_connection_active(self, probe):
         response = self.client.post(
             "/api/organizations/integrations",

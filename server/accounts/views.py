@@ -89,10 +89,12 @@ class OnboardingProfileView(APIView):
             ).first()
             if organization is None:
                 return Response({"detail": "Organization not found."}, status=status.HTTP_404_NOT_FOUND)
-            profile = OnboardingProfile.objects.for_organization(request.organization_id).select_for_update().get(
+            profile = OnboardingProfile.objects.for_organization(request.organization_id).select_for_update().filter(
                 organization_id=request.organization_id,
                 user_id=request.user.pk,
-            )
+            ).first()
+            if profile is None:
+                return Response({"detail": "Profile not found."}, status=status.HTTP_404_NOT_FOUND)
             serializer = OnboardingProfileSerializer(profile, data=request.data, partial=True)
             serializer.is_valid(raise_exception=True)
             terms_accepted = serializer.validated_data.pop("terms_accepted", False)
