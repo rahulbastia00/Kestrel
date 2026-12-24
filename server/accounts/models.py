@@ -52,12 +52,15 @@ class EmailOTP(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField()
     attempts = models.PositiveSmallIntegerField(default=0)
+    resend_count = models.PositiveSmallIntegerField(default=0)
+    last_sent_at = models.DateTimeField(null=True, blank=True)
     consumed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         indexes = [models.Index(fields=["user", "created_at"])]
         constraints = [
             models.CheckConstraint(condition=models.Q(attempts__gte=0, attempts__lte=5), name="otp_attempts_in_range"),
+            models.CheckConstraint(condition=models.Q(resend_count__gte=0, resend_count__lte=3), name="otp_resend_count_in_range"),
         ]
 
     @property

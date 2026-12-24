@@ -7,8 +7,26 @@ from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
 from accounts.authentication import SignedBearerAuthentication
-from accounts.serializers import LoginSerializer, OnboardingProfileSerializer, SignupSerializer, VerifyEmailSerializer
-from accounts.services import access_token_for, login_with_password, start_signup, verify_signup_code
+from accounts.serializers import (
+    AuthMeMembershipSerializer,
+    AuthMeSerializer,
+    AuthMeUserSerializer,
+    LoginSerializer,
+    OnboardingProfileSerializer,
+    ResendOTPSerializer,
+    SignupSerializer,
+    VerifyEmailSerializer,
+)
+from accounts.services import (
+    OTP_RESEND_LIMIT,
+    OTPResendCooldown,
+    OTPResendLimitReached,
+    access_token_for,
+    login_with_password,
+    resend_verification_code,
+    start_signup,
+    verify_signup_code,
+)
 from core.models import AuditLog
 from organizations.models import Membership, OnboardingProfile, Organization
 from organizations.permissions import HasOrganizationTenant
@@ -68,6 +86,69 @@ class LoginView(APIView):
             "token_type": "Bearer",
             "expires_in": 1800,
         })
+
+
+class ResendOTPView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [AuthRateThrottle]
+
+    def post(self, request):
+        serializer = ResendOTPSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            result = resend_verification_code(request, **serializer.validated_data)
+        except OTPResendCooldown as error:
+            return Response(
+                {
+                    "detail": f"Please wait {error.retry_after_seconds} seconds before requesting another code.",
+                    "code": "resend_cooldown",
+                    "retry_after_seconds": error.retry_after_seconds,
+                    "resends_remaining": error.resends_remaining,
+                },
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+                headers={"Retry-After": str(error.retry_after_seconds)},
+            )
+        except OTPResendLimitReached:
+            return Response(
+                {
+                    "detail": "You have reached the limit for verification code resends. Start signup again to request a new code.",
+                    "code": "resend_limit_reached",
+                    "resends_remaining": 0,
+                },
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+        return Response(
+            {
+                "detail": "If the address is awaiting verification, a new code will be sent.",
+                "cooldown_seconds": 30,
+                "resends_remaining": min(result["resends_remaining"], OTP_RESEND_LIMIT),
+            },
+            status=status.HTTP_202_ACCEPTED,
+        )
+
+
+class AuthMeView(APIView):
+    authentication_classes = [SignedBearerAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        memberships = list(
+            Membership.objects.filter(user_id=request.user.pk, status=Membership.Status.ACTIVE)
+            .select_related("organization")
+            .prefetch_related("groups")
+            .order_by("created_at", "pk")
+        )
+        organization_ids = [membership.organization_id for membership in memberships]
+        profiles = {
+            (profile.organization_id, profile.user_id): profile
+            for profile in OnboardingProfile.objects.filter(
+                user_id=request.user.pk,
+                organization_id__in=organization_ids,
+            )
+        }
+        payload = {"user": request.user, "memberships": memberships}
+        return Response(AuthMeSerializer(payload, context={"profiles": profiles}).data)
 
 
 class OnboardingProfileView(APIView):

@@ -15,3 +15,7 @@ Date: 2026-12-21. Browser: Google Chrome headless with Chrome DevTools Protocol.
 | Console/network | Review browser messages during tested workflows | No runtime faults or unexpected failures | No uncaught JS exception. One expected 401 resource log from deliberate invalid-login test. | Pass with expected negative response |
 
 Desktop and mobile login screenshots were captured and visually reviewed during this run. The UI follows the root Loom-inspired light reference and uses no dark Linear styling. OTP success through email delivery, a timed 30-minute session expiry, protected workspace routes, tenant selection, role redirects, and authenticated dashboard behavior remain untested because they are outside this auth slice or require backend capabilities/configuration that do not exist.
+
+## 2026-12-24 addendum: workspace authentication foundation
+
+The later slice was verified with Chrome DevTools against Next.js production on `127.0.0.1:3010` and an isolated Django API on `127.0.0.1:8010`. Verified signup, OTP verification using the local encrypted outbox, onboarding completion, workspace dashboard, mobile drawer at 390 × 844 (no horizontal overflow), sign-out, unauthenticated workspace redirect, resend OTP countdown/remaining count/success state, multi-organization chooser and organization switching, and chooser sign-out. See [WORKSPACE_AUTH_FOUNDATION_REPORT.md](WORKSPACE_AUTH_FOUNDATION_REPORT.md) for full evidence and limitations.

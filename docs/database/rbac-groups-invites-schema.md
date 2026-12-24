@@ -69,7 +69,9 @@ Slice 2 changes `organization_id` from unique one-to-one to a nonunique FK and a
 
 ## Changed table: `accounts_emailotp`
 
-Slice 2 adds nullable `invitation_id uuid` FK to `organizations_invitation.id` with `PROTECT`, allowing a signup challenge to bind to a particular invite. Other columns, the attempts check, and index are unchanged from the auth schema.
+Slice 2 adds nullable `invitation_id uuid` FK to `organizations_invitation.id` with `PROTECT`, allowing a signup challenge to bind to a particular invite. Other original columns, the attempts check, and index remain unchanged from the auth schema.
+
+`accounts.0003_emailotp_last_sent_at_emailotp_resend_count_and_more` adds `last_sent_at timestamptz` (nullable) and `resend_count smallint` (default `0`), with check constraint `otp_resend_count_in_range` enforcing `0 <= resend_count <= 3`. Existing rows receive `resend_count = 0` and a null `last_sent_at`, so the first resend cooldown falls back to `created_at`.
 
 ## ERD
 
@@ -90,6 +92,6 @@ erDiagram
 
 ## Migration notes
 
-`organizations.0002_group_invitation_membership_and_more` creates groups, memberships, and invitations; changes profiles to a per-user/per-organization relation; copies each legacy `Organization.owner` into an active `SUPER_ADMIN` membership; assigns the existing profile to that owner; creates the `backend` and `sales` groups; then makes the profile user required and removes the legacy owner field. `accounts.0002_emailotp_invitation` adds the nullable OTP-to-invitation relation after the invitation table exists.
+`organizations.0002_group_invitation_membership_and_more` creates groups, memberships, and invitations; changes profiles to a per-user/per-organization relation; copies each legacy `Organization.owner` into an active `SUPER_ADMIN` membership; assigns the existing profile to that owner; creates the `backend` and `sales` groups; then makes the profile user required and removes the legacy owner field. `accounts.0002_emailotp_invitation` adds the nullable OTP-to-invitation relation after the invitation table exists. `accounts.0003_...` adds OTP resend tracking fields and constraint.
 
 The migration is data-preserving and reverse migration does not reconstruct the legacy owner field. Review the migration plan against the target database before applying it. Tests use an isolated SQLite test database; production locking and partial-index behavior should be validated on PostgreSQL during deployment.

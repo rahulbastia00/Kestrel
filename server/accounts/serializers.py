@@ -2,7 +2,7 @@ from rest_framework import serializers
 
 from accounts.models import User
 from accounts.services import validate_new_password
-from organizations.models import OnboardingProfile
+from organizations.models import Membership, OnboardingProfile
 
 
 class SignupSerializer(serializers.Serializer):
@@ -26,6 +26,14 @@ class SignupSerializer(serializers.Serializer):
 class VerifyEmailSerializer(serializers.Serializer):
     email = serializers.EmailField(max_length=254)
     code = serializers.RegexField(regex=r"^\d{6}$", trim_whitespace=True)
+    invitation_id = serializers.UUIDField(required=False)
+
+    def validate_email(self, value):
+        return value.strip().lower()
+
+
+class ResendOTPSerializer(serializers.Serializer):
+    email = serializers.EmailField(max_length=254)
     invitation_id = serializers.UUIDField(required=False)
 
     def validate_email(self, value):
@@ -65,3 +73,34 @@ class OnboardingProfileSerializer(serializers.ModelSerializer):
 
     def get_organization_email_verified(self, profile):
         return profile.user.email_verified_at is not None
+
+
+class AuthMeUserSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = ["id", "email", "email_verified_at"]
+        read_only_fields = fields
+
+
+class AuthMeMembershipSerializer(serializers.ModelSerializer):
+    organization = serializers.SerializerMethodField()
+    group_ids = serializers.PrimaryKeyRelatedField(source="groups", many=True, read_only=True)
+    profile = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Membership
+        fields = ["id", "organization", "role", "status", "group_ids", "profile", "created_at"]
+        read_only_fields = fields
+
+    def get_organization(self, membership):
+        org = membership.organization
+        return {"id": str(org.id), "name": org.name, "status": org.status}
+
+    def get_profile(self, membership):
+        profile = self.context["profiles"].get((membership.organization_id, membership.user_id))
+        return OnboardingProfileSerializer(profile).data if profile else None
+
+
+class AuthMeSerializer(serializers.Serializer):
+    user = AuthMeUserSerializer(read_only=True)
+    memberships = AuthMeMembershipSerializer(many=True, read_only=True)

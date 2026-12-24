@@ -47,7 +47,7 @@ describe("LoginForm", () => {
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "correct horse battery staple" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/auth/complete"));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/workspace"));
     expect(fetchMock).toHaveBeenCalledWith("/api/auth/login", expect.objectContaining({ method: "POST" }));
   });
 
@@ -94,5 +94,87 @@ describe("LoginForm", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't reach Kestrel.");
     expect(push).not.toHaveBeenCalled();
+  });
+
+  it("sends invitation fields from an invite signup and advances to verification", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 202,
+      json: async () => ({ detail: "Accepted." }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <SignupForm
+        invitation={{
+          invitationId: "11111111-1111-4111-8111-111111111111",
+          organizationId: "22222222-2222-4222-8222-222222222222",
+          inviteToken: "invite-secret",
+        }}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Work email"), { target: { value: "invitee@example.com" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "correct horse battery" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue invitation" }));
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/verify-email"));
+    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(body).toMatchObject({
+      invitation_id: "11111111-1111-4111-8111-111111111111",
+      organization_id: "22222222-2222-4222-8222-222222222222",
+      invite_token: "invite-secret",
+    });
+  });
+
+  it("enforces the resend cooldown and displays remaining attempts", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 202,
+      json: async () => ({ detail: "If the address is awaiting verification, a new code will be sent.", cooldown_seconds: 30, resends_remaining: 2 }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <VerifyEmailForm
+        initialEmail="new@example.com"
+        initialCooldown={0}
+        initialResendsRemaining={3}
+      />,
+    );
+    const resend = screen.getByRole("button", { name: "Resend code" });
+    expect(screen.getByText(/3 resends remaining/)).toBeInTheDocument();
+    fireEvent.click(resend);
+
+    expect(await screen.findByText("A new six-digit code is on its way.")).toBeInTheDocument();
+    expect(screen.getByText(/2 resends remaining/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Resend code in 30s/ })).toBeDisabled();
+    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(body).toEqual({ email: "new@example.com" });
+  });
+
+  it("shows the resend limit reached state after the final resend", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 429,
+      json: async () => ({
+        detail: "You have reached the limit for verification code resends. Start signup again to request a new code.",
+        code: "resend_limit_reached",
+        resends_remaining: 0,
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <VerifyEmailForm
+        initialEmail="new@example.com"
+        initialCooldown={0}
+        initialResendsRemaining={1}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Resend code" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("reached the limit");
+    expect(screen.getByRole("button", { name: "Resend limit reached" })).toBeDisabled();
+    expect(screen.getByText(/No resends remaining/)).toBeInTheDocument();
   });
 });
