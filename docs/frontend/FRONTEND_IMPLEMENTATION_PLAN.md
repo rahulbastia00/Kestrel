@@ -48,6 +48,14 @@ Base: `dev`. Audit: [FRONTEND_AUDIT.md](FRONTEND_AUDIT.md). All application sour
 - **Contract limits:** No meeting edit/delete/reschedule or participant/guest mutation endpoints exist, so calendar drag/drop and those actions are omitted/disabled. No live media client or live LiveKit/external email path is claimed.
 - **Checks:** Lint, typecheck, 43 Vitest tests across 5 files, production build; isolated browser/API/SQLite verification of creation, detail, cancellation, calendar, guest denial/success, and 390px responsive layout.
 
+## Slice 3d: Team management refinement
+
+- **Branch:** `feat/team-management-refinement` (from local `dev` at `b3bcb55`).
+- **Status:** Implemented and verified through automated checks and isolated browser/API/SQLite flows; details in [TEAM_MANAGEMENT_REPORT.md](TEAM_MANAGEMENT_REPORT.md).
+- **Scope:** Unified `/team` section with Members, Groups, and Invitations tabs; `/team/members`, `/team/members/[id]`, `/team/groups`, `/team/groups/[id]`, `/team/invitations`, and shared `/team/invite`; legacy route redirects; complete-directory client search/filter/pagination; accessible action menus and confirmations; responsive styling and breadcrumbs.
+- **Contract limits:** Uses only existing membership list/role, group list/create, and invitation list/create routes. Group detail/counts and member/group detail views are derived from the directory and clearly read-only; unsupported group/member/invite lifecycle actions are omitted and documented in [BACKEND_CAPABILITY_GAP_REPORT.md](BACKEND_CAPABILITY_GAP_REPORT.md).
+- **Checks:** Lint, typecheck, 55 Vitest tests across 5 files, production build; isolated browser/API/SQLite verification of role promotion/demotion, group creation/detail counts, deduplicated bulk invites, invitation columns, legacy redirects, and 390px responsive layout.
+
 ## Slice 4: Meetings media follow-up
 
 - **Branch:** not started.
