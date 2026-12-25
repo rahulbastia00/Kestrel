@@ -13,6 +13,7 @@ The backend source is authoritative for runtime behavior. Route declarations liv
 - Errors: DRF validation objects or a `detail` field, with HTTP status codes. Frontend code must tolerate field-keyed validation arrays and safe detail responses.
 - Pagination: organization lists use page-number pagination, default page size 25, returning `count`, `next`, `previous`, and `results`.
 - Correlation: the server returns `X-Correlation-ID` on responses.
+- GitHub and Jira integrations use Composio-managed OAuth only. `POST /api/organizations/integrations/connect` accepts `{"provider":"GITHUB"|"JIRA"}`; the server derives the Composio user ID, returns only an HTTPS `redirect_url` and `expires_at`, and syncs status through `GET /api/organizations/integrations`. Legacy credential payloads and probe routes are removed, and `COMPOSIO_API_KEY` stays server-side only.
 
 ## Source references
 

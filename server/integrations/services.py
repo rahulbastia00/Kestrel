@@ -1,152 +1,183 @@
-import hashlib
-from datetime import timedelta
-
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
-from django.db.models import Q
 
 from core.models import AuditLog
-from integrations.models import IntegrationConnection, IntegrationProbeJob
-from integrations.secrets import encrypt_credentials
+from integrations import composio
+from integrations.models import IntegrationConnection
+
+TOOLKIT_SLUGS = {
+    IntegrationConnection.Provider.GITHUB: "github",
+    IntegrationConnection.Provider.JIRA: "jira",
+}
 
 
-def save_connection(*, organization, actor, values, request_id=None):
-    provider = values["provider"]
-    credentials = values.get("credentials", {})
-    with transaction.atomic():
-        connection = IntegrationConnection.objects.for_organization(organization.pk).select_for_update().filter(provider=provider).first()
-        if connection is None:
-            connection = IntegrationConnection(organization=organization, provider=provider)
-        connection.enabled = values["enabled"]
-        connection.base_url = values.get("base_url", "")
-        connection.username = values.get("username", "")
-        connection.target_repo = values.get("target_repo", "")
-        connection.mcp_endpoint_ref = values.get("mcp_endpoint_ref", "")
-        connection.encrypted_credentials = encrypt_credentials(credentials) if credentials else ""
-        connection.status = IntegrationConnection.HealthStatus.ACTIVE if provider == IntegrationConnection.Provider.COMPOSIO else IntegrationConnection.HealthStatus.NEEDS_REAUTH
-        connection.last_error_code = ""
-        connection.save()
-        AuditLog.objects.create(actor=actor, org=organization, action="integration.configured",
-            target_type="IntegrationConnection", target_id=str(connection.pk), request_id=request_id)
-        if provider in {IntegrationConnection.Provider.GITHUB, IntegrationConnection.Provider.JIRA} and connection.enabled:
-            enqueue_probe(connection, request_id=request_id)
-        return connection
+def _composio_status_map(raw_status: str):
+    if raw_status == "ACTIVE":
+        return IntegrationConnection.HealthStatus.ACTIVE, ""
+    if raw_status in {"INITIALIZING", "INITIATED"}:
+        return IntegrationConnection.HealthStatus.NEEDS_REAUTH, "oauth_pending"
+    if raw_status == "FAILED":
+        return IntegrationConnection.HealthStatus.NEEDS_REAUTH, "oauth_failed"
+    if raw_status == "EXPIRED":
+        return IntegrationConnection.HealthStatus.NEEDS_REAUTH, "oauth_expired"
+    if raw_status == "REVOKED":
+        return IntegrationConnection.HealthStatus.NEEDS_REAUTH, "oauth_revoked"
+    if raw_status == "INACTIVE":
+        return IntegrationConnection.HealthStatus.NEEDS_REAUTH, "oauth_inactive"
+    return IntegrationConnection.HealthStatus.NEEDS_REAUTH, "oauth_status_unknown"
 
 
-def enqueue_probe(connection, *, request_id=None):
-    digest = hashlib.sha256(connection.encrypted_credentials.encode("utf-8")).hexdigest()[:24]
-    now = timezone.now()
-    job, created = IntegrationProbeJob.objects.for_organization(connection.organization_id).get_or_create(
-        idempotency_key=f"integration-probe:{connection.pk}:{digest}",
-        defaults={"organization_id": connection.organization_id, "connection": connection,
-            "available_at": now, "correlation_id": request_id},
+def start_composio_connection(
+    *,
+    organization,
+    actor,
+    provider: str,
+    request_id=None,
+):
+    if provider not in TOOLKIT_SLUGS:
+        raise composio.ComposioError("unsupported_provider")
+    toolkit_slug = TOOLKIT_SLUGS[provider]
+    composio_user_id = composio.user_id_for(
+        organization_id=organization.pk,
+        user_id=actor.pk,
     )
-    if not created and job.status in {IntegrationProbeJob.Status.COMPLETED, IntegrationProbeJob.Status.FAILED}:
-        job.status = IntegrationProbeJob.Status.PENDING
-        job.attempts = 0
-        job.available_at = now
-        job.claimed_at = None
-        job.last_error_code = ""
-        job.correlation_id = request_id
-        job.save(update_fields=["status", "attempts", "available_at", "claimed_at", "last_error_code", "correlation_id", "updated_at"])
-    return job
-
-
-def process_next_probe():
-    claimed = None
-    now = timezone.now()
-    for organization_id in IntegrationConnection.objects.values_list("organization_id", flat=True).distinct():
-        with transaction.atomic():
-            jobs = IntegrationProbeJob.objects.for_organization(organization_id).select_for_update(skip_locked=True)
-            jobs.filter(status=IntegrationProbeJob.Status.PROCESSING, claimed_at__lte=now - timedelta(minutes=2), attempts__gte=8).update(
-                status=IntegrationProbeJob.Status.FAILED, last_error_code="max_attempts_exhausted", updated_at=now,
-            )
-            job = jobs.filter(available_at__lte=now, attempts__lt=8).filter(
-                Q(status=IntegrationProbeJob.Status.PENDING)
-                | Q(status=IntegrationProbeJob.Status.PROCESSING, claimed_at__lte=now - timedelta(minutes=2))
-            ).order_by("available_at", "created_at").first()
-            if job:
-                job.status = IntegrationProbeJob.Status.PROCESSING
-                job.attempts += 1
-                job.claimed_at = now
-                job.save(update_fields=["status", "attempts", "claimed_at", "updated_at"])
-                claimed = (organization_id, job.pk)
-                break
-    if claimed is None:
-        return False
-    organization_id, job_id = claimed
-    job = IntegrationProbeJob.objects.for_organization(organization_id).select_related("connection").get(pk=job_id)
-    from integrations.probes import IntegrationProbeError, probe_github, probe_jira
-    from integrations.secrets import StoredCredentialError, decrypt_credentials
-    connection = job.connection
-    if not _job_matches_connection(job, connection):
-        with transaction.atomic():
-            stale_job = IntegrationProbeJob.objects.for_organization(organization_id).select_for_update().get(pk=job_id)
-            stale_job.status = IntegrationProbeJob.Status.COMPLETED
-            stale_job.last_error_code = "superseded"
-            stale_job.save(update_fields=["status", "last_error_code", "updated_at"])
-        return True
-    try:
-        if not connection.enabled:
-            raise IntegrationProbeError("connection_disabled")
-        credentials = decrypt_credentials(connection.encrypted_credentials)
-        if connection.provider == IntegrationConnection.Provider.GITHUB:
-            probe_github(access_token=credentials["access_token"], target_repo=connection.target_repo)
-        elif connection.provider == IntegrationConnection.Provider.JIRA:
-            probe_jira(base_url=connection.base_url, username=connection.username, credentials=credentials)
-        else:
-            raise IntegrationProbeError("provider_not_probeable")
-    except IntegrationProbeError as error:
-        _finish_probe_failure(organization_id, job_id, error)
-    except (StoredCredentialError, KeyError):
-        _finish_probe_failure(organization_id, job_id, IntegrationProbeError("credential_unavailable", needs_reauth=True))
-    else:
-        with transaction.atomic():
-            locked_job = IntegrationProbeJob.objects.for_organization(organization_id).select_for_update().get(pk=job_id)
-            locked_connection = IntegrationConnection.objects.for_organization(organization_id).select_for_update().get(pk=locked_job.connection_id)
-            if not _job_matches_connection(locked_job, locked_connection):
-                locked_job.status = IntegrationProbeJob.Status.COMPLETED
-                locked_job.last_error_code = "superseded"
-                locked_job.save(update_fields=["status", "last_error_code", "updated_at"])
-                return True
-            locked_connection.status = IntegrationConnection.HealthStatus.ACTIVE
-            locked_connection.last_error_code = ""
-            locked_connection.last_checked_at = timezone.now()
-            locked_connection.save(update_fields=["status", "last_error_code", "last_checked_at", "updated_at"])
-            locked_job.status = IntegrationProbeJob.Status.COMPLETED
-            locked_job.last_error_code = ""
-            locked_job.save(update_fields=["status", "last_error_code", "updated_at"])
-    return True
-
-
-def _finish_probe_failure(organization_id, job_id, error):
+    auth_config_id = composio.ensure_auth_config(toolkit_slug)
+    callback_url = (
+        f"{settings.APP_BASE_URL}/settings/workspace"
+        f"?integration={provider.lower()}"
+    )
+    link = composio.create_link_session(
+        auth_config_id=auth_config_id,
+        user_id=composio_user_id,
+        callback_url=callback_url,
+    )
     with transaction.atomic():
-        job = IntegrationProbeJob.objects.for_organization(organization_id).select_for_update().get(pk=job_id)
-        connection = IntegrationConnection.objects.for_organization(organization_id).select_for_update().get(pk=job.connection_id)
-        if not _job_matches_connection(job, connection):
-            job.status = IntegrationProbeJob.Status.COMPLETED
-            job.last_error_code = "superseded"
-            job.save(update_fields=["status", "last_error_code", "updated_at"])
-            return
-        now = timezone.now()
-        connection.last_checked_at = now
-        connection.last_error_code = error.error_code
-        if error.needs_reauth:
-            connection.status = IntegrationConnection.HealthStatus.NEEDS_REAUTH
-        elif error.retryable:
-            connection.status = IntegrationConnection.HealthStatus.RATE_LIMITED
-        else:
-            connection.status = IntegrationConnection.HealthStatus.NEEDS_REAUTH
-        connection.save(update_fields=["status", "last_error_code", "last_checked_at", "updated_at"])
-        job.last_error_code = error.error_code
-        if error.retryable and job.attempts < 8:
-            job.status = IntegrationProbeJob.Status.PENDING
-            job.available_at = now + timedelta(seconds=min(900, 5 * 2 ** (job.attempts - 1)))
-        else:
-            job.status = IntegrationProbeJob.Status.FAILED
-        job.save(update_fields=["status", "available_at", "last_error_code", "updated_at"])
+        connection = (
+            IntegrationConnection.objects.for_organization(organization.pk)
+            .select_for_update()
+            .filter(provider=provider)
+            .first()
+        )
+        if connection is None:
+            connection = IntegrationConnection(
+                organization=organization,
+                provider=provider,
+            )
+        old_account_id = (
+            connection.composio_connected_account_id if connection.enabled else ""
+        )
+        connection.enabled = True
+        connection.status = IntegrationConnection.HealthStatus.NEEDS_REAUTH
+        connection.composio_connected_account_id = link["connected_account_id"]
+        connection.composio_auth_config_id = auth_config_id
+        connection.composio_user_id = composio_user_id
+        connection.last_checked_at = None
+        connection.last_error_code = "oauth_pending"
+        connection.save()
+        AuditLog.objects.create(
+            actor=actor,
+            org=organization,
+            action="integration.composio_link_started",
+            target_type="IntegrationConnection",
+            target_id=str(connection.pk),
+            request_id=request_id,
+        )
+    if old_account_id and old_account_id != link["connected_account_id"]:
+        try:
+            composio.delete_connected_account(old_account_id)
+        except composio.ComposioError:
+            pass
+    return connection, link
 
 
-def _job_matches_connection(job, connection):
-    digest = hashlib.sha256(connection.encrypted_credentials.encode("utf-8")).hexdigest()[:24]
-    return job.idempotency_key.endswith(f":{digest}")
+def sync_connection(connection):
+    if not connection.enabled or not connection.composio_connected_account_id:
+        return connection
+    account_id = connection.composio_connected_account_id
+    try:
+        raw_status = composio.fetch_connected_account_status(account_id)
+    except composio.ComposioError as error:
+        with transaction.atomic():
+            locked = (
+                IntegrationConnection.objects.for_organization(connection.organization_id)
+                .select_for_update()
+                .filter(pk=connection.pk)
+                .first()
+            )
+            if locked is None:
+                return connection
+            locked.last_checked_at = timezone.now()
+            locked.last_error_code = error.error_code[:64]
+            locked.save(update_fields=["last_checked_at", "last_error_code", "updated_at"])
+            return locked
+    status, error_code = _composio_status_map(raw_status)
+    with transaction.atomic():
+        locked = (
+            IntegrationConnection.objects.for_organization(connection.organization_id)
+            .select_for_update()
+            .filter(pk=connection.pk)
+            .first()
+        )
+        if locked is None:
+            return connection
+        if locked.composio_connected_account_id != account_id:
+            return locked
+        locked.status = status
+        locked.last_error_code = error_code
+        locked.last_checked_at = timezone.now()
+        locked.save(
+            update_fields=["status", "last_error_code", "last_checked_at", "updated_at"],
+        )
+        return locked
+
+
+def sync_organization_connections(organization_id):
+    connections = list(
+        IntegrationConnection.objects.for_organization(organization_id)
+        .order_by("provider")
+    )
+    return [sync_connection(connection) for connection in connections]
+
+
+def disconnect_composio_connection(*, connection, actor, request_id=None):
+    with transaction.atomic():
+        locked = (
+            IntegrationConnection.objects.for_organization(connection.organization_id)
+            .select_for_update()
+            .get(pk=connection.pk)
+        )
+        account_id = locked.composio_connected_account_id
+        locked.enabled = False
+        locked.status = IntegrationConnection.HealthStatus.NEEDS_REAUTH
+        locked.composio_connected_account_id = ""
+        locked.composio_auth_config_id = ""
+        locked.composio_user_id = ""
+        locked.last_error_code = ""
+        locked.last_checked_at = None
+        locked.save(
+            update_fields=[
+                "enabled",
+                "status",
+                "composio_connected_account_id",
+                "composio_auth_config_id",
+                "composio_user_id",
+                "last_error_code",
+                "last_checked_at",
+                "updated_at",
+            ],
+        )
+        AuditLog.objects.create(
+            actor=actor,
+            org_id=connection.organization_id,
+            action="integration.disabled",
+            target_type="IntegrationConnection",
+            target_id=str(locked.pk),
+            request_id=request_id,
+        )
+    if account_id:
+        try:
+            composio.delete_connected_account(account_id)
+        except composio.ComposioError:
+            pass
+    return locked

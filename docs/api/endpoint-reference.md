@@ -8,6 +8,8 @@ Paths below are relative to `/api`. Methods and authorization were verified in D
 | POST | `/auth/verify-email` | Public, throttled | Verify six-digit OTP; returns bearer token, expiry, and a selected organization ID. Invite-bound fields are supported. |
 | POST | `/auth/resend-otp` | Public, throttled | Rotate an active verification code after a 30-second cooldown, up to three resends per verification flow. Returns safe remaining-count metadata and never returns the code. |
 | POST | `/auth/login` | Public, throttled | Password login; returns bearer token and expiry. |
+| POST | `/auth/change-email/request` | Bearer | Start verified login-email change with a purpose-scoped OTP. |
+| POST | `/auth/change-email/verify` | Bearer | Verify email-change OTP, update login email, increment token version to invalidate signed tokens, and audit the change. |
 | GET | `/auth/me` | Bearer | Return the authenticated user and active memberships with organization, role, group IDs, and per-organization onboarding profile. |
 | GET, PATCH | `/onboarding/profile` | Bearer and active organization membership | Read/update current user's organization profile. |
 | GET, POST | `/organizations/groups` | Bearer and active organization membership; create is super-admin only | List paginated groups or create a group. |
@@ -20,8 +22,8 @@ Paths below are relative to `/api`. Methods and authorization were verified in D
 | POST | `/organizations/meetings/{meeting_id}/cancel` | Bearer; creator or super-admin | Cancel an eligible meeting. |
 | POST | `/organizations/meetings/{meeting_id}/room-token` | Bearer and active organization membership | Mint a short-lived member room token for an eligible participant. |
 | POST | `/meetings/guest-room-token` | Public capability flow | Validate guest capability and mint a short-lived guest room token. |
-| GET, POST | `/organizations/integrations` | Super-admin | List paginated integration records or save a connection/configuration. |
-| POST | `/organizations/integrations/{connection_id}/probe` | Super-admin | Queue GitHub/Jira probe; Composio returns a configuration-only error. |
-| DELETE | `/organizations/integrations/{connection_id}` | Super-admin | Disable connection and clear saved credential ciphertext; returns 204. |
+| GET | `/organizations/integrations` | Super-admin | List paginated GitHub/Jira Composio connections and sync enabled account status. |
+| POST | `/organizations/integrations/connect` | Super-admin | Start Composio OAuth link for `GITHUB` or `JIRA`; returns sanitized connection plus `redirect_url` and `expires_at`. |
+| DELETE | `/organizations/integrations/{connection_id}` | Super-admin | Disable connection, clear Composio references, and revoke the connected account; returns 204. |
 
 No refresh, revoke/logout, password-reset, notification, usage-analytics, websocket, or API schema endpoint is declared in `server/`. `/auth/me` is the authenticated user's own active membership summary, not a platform-admin listing. Organization roles are `SUPER_ADMIN` and `MEMBER`; do not invent a separate administrator role.

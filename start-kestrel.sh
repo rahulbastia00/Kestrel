@@ -88,7 +88,6 @@ required = (
     "DJANGO_SECRET_KEY",
     "OTP_PEPPER",
     "OUTBOX_FERNET_KEY",
-    "INTEGRATION_FERNET_KEY",
     "LIVEKIT_URL",
     "LIVEKIT_PUBLIC_URL",
     "LIVEKIT_API_KEY",
@@ -101,7 +100,7 @@ missing = [
 ]
 if missing:
     raise SystemExit("Set these keys in server/.env: " + ", ".join(missing))
-for key in ("OUTBOX_FERNET_KEY", "INTEGRATION_FERNET_KEY"):
+for key in ("OUTBOX_FERNET_KEY",):
     try:
         Fernet((env.get(key) or "").strip().encode())
     except Exception:
@@ -241,7 +240,6 @@ start_service() {
 start_service "django-api" bash -c 'cd "$1" && exec .venv/bin/python manage.py runserver "0.0.0.0:$2"' _ "$SERVER_DIR" "$API_PORT"
 start_service "email-outbox-worker" bash -c 'cd "$1" && exec .venv/bin/python manage.py process_email_outbox' _ "$SERVER_DIR"
 start_service "livekit-room-worker" bash -c 'cd "$1" && exec .venv/bin/python manage.py process_room_lifecycle' _ "$SERVER_DIR"
-start_service "integration-probe-worker" bash -c 'cd "$1" && exec .venv/bin/python manage.py process_integration_probes --continuous' _ "$SERVER_DIR"
 if [[ -z "$REUSE_CLIENT_PID" ]]; then
   start_service "next-client" bash -c 'cd "$1" && exec npm run dev -- --hostname 0.0.0.0 --port "$2"' _ "$CLIENT_DIR" "$CLIENT_PORT"
 fi

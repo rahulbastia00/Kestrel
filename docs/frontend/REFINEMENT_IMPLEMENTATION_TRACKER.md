@@ -18,11 +18,19 @@ Base: `dev`. Merge target: `dev` only. `main` is never updated from this work.
 
 1. `fix/sidebar-hover-shell` — hover-expand only while unpinned, unhover always collapses, remove Box 1 workspace switcher, add Workspace Settings destination, fix pinned sidebar overlap over header/breadcrumb, align toolbar controls with Boxes 3–9.
 2. `feat/auth-profile-otp-email` — password visibility toggles, consolidated profile/settings navigation, Django OTP email-change request/verify with session invalidation, Next.js proxy wiring.
-3. `feat/composio-oauth-mcp` — Composio GitHub/Jira OAuth connection triggers in onboarding and Workspace Settings, server-scoped user IDs, remove static GitHub/Jira credentials and legacy probes, keep `COMPOSIO_API_KEY` server-only.
+3. `feat/composio-oauth-mcp` — Composio GitHub/Jira OAuth connection triggers in onboarding and Workspace Settings, server-scoped user IDs, remove static GitHub/Jira credentials and legacy probes, keep `COMPOSIO_API_KEY` server-only. **Completed and merged into `dev`.**
 4. `feat/invites-multigroup-actions` — mandatory multi-group invite assignment and `group_ids`, resend/revoke/copy-link actions, Resend outbox preservation, bounce/failure telemetry.
 5. `feat/livekit-embedded-media` — poll meeting detail while provisioning, embedded LiveKit media client for member/guest views, external join option, lifecycle checks.
 
 ## Evidence log
+
+### Slice 3 — `feat/composio-oauth-mcp`
+
+- **Skills applied:** all pstack principles listed above (domain model for Composio connection state, server-only boundary for `COMPOSIO_API_KEY` and derived `user_id`, idempotent auth-config reuse and connect/disconnect, migrate callers before deleting legacy probes/credential fields, behavior-focused tests, safe sanitized errors); `tdd` (server connect/sync/disconnect and client component tests before fixes), `create-verification-skill` / `maintain-verification-skill` (Django checks/tests/migration check, client lint/typecheck/Vitest/build, Chrome DevTools live checks), `technical-writing`, `no-comments`, `no-prose`; `impeccable`, `emil-design-eng`, `design-taste-frontend`, `unslop`, `sharpen`, `make-bot-ui` (integration cards, status pills, action hierarchy, responsive bounds).
+- **Backend:** replaced legacy probe/credential models and worker with `composio.py` and `services.py`; `POST /api/organizations/integrations/connect` accepts only `provider` (`GITHUB`/`JIRA`), derives `kestrel-org-<org>-user-<user>`, reuses or creates Composio-managed auth configs, starts link sessions with fixed `APP_BASE_URL` callback, syncs statuses on list, and revokes on disconnect. Added `COMPOSIO_API_KEY` setting, sanitized 502/503 responses, audit entries, migrations `0002` (drop probe/credential fields and non-GitHub/Jira rows) and `0003` (force OAuth reauthorization for legacy connections), removed `GITHUB_TOKEN`/`JIRA_*`/`INTEGRATION_FERNET_KEY` from `.env.example` and probe worker from `start-kestrel.sh`.
+- **Frontend:** added `ComposioIntegrations` cards with Connect/Reconnect/Finish connection/Disconnect states on `/onboarding` and `/settings/workspace`; proxy allowlist switches to `POST .../connect` and removes `/probe`; only active super admins see controls; no PAT/API-key inputs; client redirect accepts HTTPS only.
+- **Checks:** Django `check`, `makemigrations --check`, 76 tests passed (20 new integration tests); client lint, typecheck, 63 Vitest tests across 6 files, production build passed. Chrome DevTools live: Workspace Settings and `/onboarding` render both provider cards with no overflow/console errors; GitHub connect returned `200` and redirected to a real `dashboard.composio.dev` link; pending state synced on reload; disconnect returned `204` and reset state; Jira connect redirected to a real Composio Jira link; no `COMPOSIO_API_KEY` in client source/build. Third-party OAuth completion and composio MCP execution were not performed.
+
 
 ### Slice 2 — `feat/auth-profile-otp-email`
 

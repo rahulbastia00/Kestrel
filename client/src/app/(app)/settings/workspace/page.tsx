@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 
+import { ComposioIntegrations } from "@/components/app/composio-integrations";
 import { WorkspaceSwitcher } from "@/components/app/workspace-switcher";
+import { serverLoadIntegrations } from "@/lib/integrations/server";
 import { loadWorkspaceSession } from "@/lib/workspace/session";
 import { membershipRoleLabel } from "@/lib/workspace/types";
 
@@ -9,6 +11,11 @@ export default async function WorkspaceSettingsPage() {
   if (!session) redirect("/login");
   const membership = session.selectedMembership;
   if (!membership) return null;
+
+  const canManage = membership.role === "SUPER_ADMIN";
+  const integrations = canManage ? await serverLoadIntegrations() : null;
+  const integrationConnections = integrations?.ok ? integrations.connections : [];
+  const integrationError = integrations && !integrations.ok ? integrations.message : "";
 
   return (
     <>
@@ -47,14 +54,17 @@ export default async function WorkspaceSettingsPage() {
         </section>
 
         <aside className="panel settings-card" aria-labelledby="workspace-integrations-title">
-          <h2 id="workspace-integrations-title">Integrations</h2>
-          <p className="form-context-note">
-            GitHub and Jira connections are managed with Composio OAuth from this workspace
-            settings area. No personal access tokens or API keys are entered in the browser.
-          </p>
-          <p className="form-context-note">
-            Connection controls are enabled in the Composio OAuth slice.
-          </p>
+          <div className="section-heading">
+            <div>
+              <h2 id="workspace-integrations-title">Integrations</h2>
+              <p>Connect GitHub and Jira with Composio OAuth.</p>
+            </div>
+          </div>
+          <ComposioIntegrations
+            initialConnections={integrationConnections}
+            initialError={integrationError}
+            canManage={canManage}
+          />
         </aside>
       </div>
     </>
