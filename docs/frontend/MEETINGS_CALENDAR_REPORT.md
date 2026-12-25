@@ -2,6 +2,10 @@
 
 Date: 2026-12-24. Feature branch: `feat/meetings-calendar` from local `dev` at `1ec2127`. Merge target: local `dev` only. Backend source was not modified.
 
+## Slice 5 update — embedded LiveKit media (2026-12-25)
+
+Follow-up branch `feat/livekit-embedded-media` supersedes the earlier no-media limitation: member and guest views embed `livekit-client@2.26.3`, poll provisioning until `READY`/`ACTIVE`, and expose an explicit external new-tab option. Live Chrome DevTools verification against the configured local LiveKit server confirmed provisioning transitions, embedded member/guest rooms, simultaneous participants, camera/mic/screen-share toggles, leave cleanup, responsive bounds, and clean console/network responses. See [REFINEMENT_IMPLEMENTATION_TRACKER.md](REFINEMENT_IMPLEMENTATION_TRACKER.md) for exact evidence; the sections below record the original Slice 3c isolated run.
+
 ## Git information
 
 - Base branch and commit: local `dev` at `1ec2127` (`Merge branch 'feat/app-shell-profile' into dev`).
@@ -30,7 +34,7 @@ No meeting update, delete, reschedule, participant amendment, or guest capabilit
 - `/meetings/new` schedules a meeting with agenda, start/end time, active participant selection, optional guest access, and one or more one-time guest rows. The current user is included automatically and their checkbox is disabled to match the copy.
 - The dashboard and meetings toolbar reuse `InstantMeetingButton`, which posts a real instant meeting and routes to its detail page.
 - `/meetings/[id]` shows status, time window, duration, agenda, guest policy, room name, participant snapshots, and guest snapshots exposed by the serializer. Cancel is shown only to the creator or a super admin and requires confirmation through the reusable `ConfirmDialog`.
-- Join requests a member room token only when the meeting status is `READY` or `ACTIVE`; backend validation remains authoritative for participation, join window, cancellation, and LiveKit configuration. Issued room URLs/tokens are displayed with copy actions and expiry, but no embedded LiveKit media client is claimed.
+- Join requests a member room token only when the meeting status is `READY` or `ACTIVE`; backend validation remains authoritative for participation, join window, cancellation, and LiveKit configuration. Slice 5 now mounts the embedded LiveKit room from the issued token with an external new-tab action; the original Slice 3c run below verified token issuance only.
 - Meeting creation surfaces backend field errors, invalid guest input, duplicate guest emails, and safe general errors without inventing response data.
 
 ### Calendar
@@ -76,7 +80,7 @@ Environment: isolated Django on `127.0.0.1:8010` using `/tmp/opencode/kestrel-me
 - **Scheduled meeting with guests:** `/meetings/new` accepted agenda, time window, participant selection, and one guest; redirect detail showed the scheduled meeting and one-time guest link. Isolated SQLite confirmed `SCHEDULED` meeting with `allow_guests=true`, three participant snapshots, and one guest capability. The meeting was later canceled through the detail confirmation flow, confirming `CANCELED` persistence.
 - **Calendar:** `/calendar` rendered real meetings, FullCalendar navigation controls, status legend, filters, and event details for the seeded meeting; mobile width had no horizontal overflow.
 - **Guest access:** the public guest page loaded without an authenticated session, correctly showed a backend denial while the meeting room was not ready, then returned a short-lived guest room token after the isolated test meeting was set to `READY` inside its join window. The URL query carried only organization/capability IDs; the token stayed in the fragment.
-- **Database:** isolated SQLite held the instant meeting (`INSTANT`, `PROVISIONING`, 1 participant) and scheduled meeting (`SCHEDULED` then `CANCELED`, `allow_guests=true`, 3 participants, 1 guest capability). No live LiveKit media session or external email delivery is claimed.
+- **Database:** isolated SQLite held the instant meeting (`INSTANT`, `PROVISIONING`, 1 participant) and scheduled meeting (`SCHEDULED` then `CANCELED`, `allow_guests=true`, 3 participants, 1 guest capability). No live LiveKit media session or external email delivery was claimed in that isolated run; Slice 5 above later verified live embedded LiveKit media separately.
 - **Console:** only expected local 404/negative resource entries appeared; no uncaught client exceptions occurred.
 
 ## 15-point final report
@@ -94,7 +98,7 @@ Environment: isolated Django on `127.0.0.1:8010` using `/tmp/opencode/kestrel-me
 11. **Design consistency:** UI follows `docs/design/DESIGN.md` with existing tokens/components, clear status symbols plus labels/colours, accessible forms, focus treatment, and reduced-motion compatibility.
 12. **Responsive verification:** 390 × 844 checks showed `innerWidth == documentElement.scrollWidth` on all meeting, calendar, and workspace routes after fixing mobile grid overflow.
 13. **Automated tests:** Lint, TypeScript, 43 Vitest tests across 5 files, and production build pass; added tests cover parsers, form flows, guest links, cancellation authorization/confirmation, calendar helpers, and guest token requests.
-14. **Live verification:** Isolated browser/API/SQLite checks confirmed real meeting creation, scheduled guest creation, calendar rendering, guest-link denial and success paths, cancellation persistence, and mobile layout; limitations are explicit (no live LiveKit media client or external email).
+14. **Live verification:** Isolated browser/API/SQLite checks confirmed real meeting creation, scheduled guest creation, calendar rendering, guest-link denial and success paths, cancellation persistence, and mobile layout; limitations are explicit (no live media client or external email in that isolated run; Slice 5 above later added embedded LiveKit verification).
 15. **Git and documentation:** Changes remain on `feat/meetings-calendar` for a conventional commit and verified local merge into `dev`; this report, implementation plan, API/browser reports, architecture/feature docs, and history roadmap were updated. No push, `main` change, or destructively reset work occurred.
 
 ## Skill execution evidence
@@ -122,6 +126,5 @@ Environment: isolated Django on `127.0.0.1:8010` using `/tmp/opencode/kestrel-me
 - No meeting update, delete, or reschedule endpoint; no drag/drop, edit, or delete UI.
 - No participant or guest mutation/list endpoints; participant snapshots and guest capabilities are creation-only in the UI.
 - No notifications, server analytics, or dedicated search endpoints; meeting filtering/aggregation is client-side across real paginated records.
-- No LiveKit media client is embedded in this slice; room URL/token issuance is verified, but a live media session was not exercised.
-- External email delivery and LiveKit room provisioning worker were not configured in the isolated verification; backend tests cover those contracts separately.
+- Slice 3c did not embed a LiveKit media client; Slice 5 above superseded this with embedded `livekit-client` verified against local LiveKit. External email delivery remains outside this report.
 - All organization-management gaps remain unchanged in `docs/frontend/BACKEND_CAPABILITY_GAP_REPORT.md`; backend approval is still pending.

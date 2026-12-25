@@ -6,9 +6,10 @@ type AuthFrameProps = {
   description: string;
   children: ReactNode;
   footer: ReactNode;
+  wide?: boolean;
 };
 
-export function AuthFrame({ title, description, children, footer }: AuthFrameProps) {
+export function AuthFrame({ title, description, children, footer, wide = false }: AuthFrameProps) {
   return (
     <main className="auth-page">
       <header className="auth-brand">
@@ -17,7 +18,7 @@ export function AuthFrame({ title, description, children, footer }: AuthFramePro
         </Link>
         <span className="brand-note">Organization workspace access</span>
       </header>
-      <section className="auth-panel" aria-labelledby="auth-title">
+      <section className={`auth-panel${wide ? " is-wide" : ""}`} aria-labelledby="auth-title">
         <div className="auth-heading">
           <h1 id="auth-title">{title}</h1>
           <p>{description}</p>

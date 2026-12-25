@@ -16,6 +16,7 @@
     "@fullcalendar/multimonth": "6.1.19",
     "@fullcalendar/react": "6.1.19",
     "@fullcalendar/timegrid": "6.1.19",
+    "livekit-client": "2.26.3",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1"

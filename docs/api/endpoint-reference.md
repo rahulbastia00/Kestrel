@@ -22,8 +22,8 @@ Paths below are relative to `/api`. Methods and authorization were verified in D
 | GET, POST | `/organizations/meetings` | Bearer and active organization membership | List paginated meetings or create a meeting and participant snapshots. |
 | GET | `/organizations/meetings/{meeting_id}` | Bearer and active organization membership | Read a tenant meeting. |
 | POST | `/organizations/meetings/{meeting_id}/cancel` | Bearer; creator or super-admin | Cancel an eligible meeting. |
-| POST | `/organizations/meetings/{meeting_id}/room-token` | Bearer and active organization membership | Mint a short-lived member room token for an eligible participant. |
-| POST | `/meetings/guest-room-token` | Public capability flow | Validate guest capability and mint a short-lived guest room token. |
+| POST | `/organizations/meetings/{meeting_id}/room-token` | Bearer and active organization membership | Mint a short-lived member room token for an eligible participant; used by the embedded LiveKit client and external new-tab option. |
+| POST | `/meetings/guest-room-token` | Public capability flow | Validate guest capability and mint a short-lived guest room token; used by the embedded guest LiveKit client and external new-tab option. |
 | GET | `/organizations/integrations` | Super-admin | List paginated GitHub/Jira Composio connections and sync enabled account status. |
 | POST | `/organizations/integrations/connect` | Super-admin | Start Composio OAuth link for `GITHUB` or `JIRA`; returns sanitized connection plus `redirect_url` and `expires_at`. |
 | DELETE | `/organizations/integrations/{connection_id}` | Super-admin | Disable connection, clear Composio references, and revoke the connected account; returns 204. |

@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { LiveKitRoom } from "@/components/meetings/livekit-room";
 import { MeetingDetail } from "@/components/meetings/meeting-detail";
 import { buildCalendarEvents, filterCalendarMeetings } from "@/components/meetings/meeting-calendar";
 import { GuestJoinForm } from "@/components/meetings/guest-join-form";
@@ -13,6 +14,107 @@ import {
   toDateTimeLocalValue,
 } from "@/lib/meetings/format";
 import type { MeetingRecord } from "@/lib/meetings/types";
+
+
+const livekitMock = vi.hoisted(() => {
+  type Handler = (...args: unknown[]) => void;
+
+  class MockLocalParticipant {
+    identity = "participant-local";
+    name = "Local participant";
+    isLocal = true;
+    isSpeaking = false;
+    isMicrophoneEnabled = false;
+    isCameraEnabled = false;
+    isScreenShareEnabled = false;
+    trackPublications = new Map();
+    getTrackPublication = vi.fn(() => undefined);
+    setMicrophoneEnabled = vi.fn(async (enabled: boolean) => {
+      this.isMicrophoneEnabled = enabled;
+      return undefined;
+    });
+    setCameraEnabled = vi.fn(async (enabled: boolean) => {
+      this.isCameraEnabled = enabled;
+      return undefined;
+    });
+    setScreenShareEnabled = vi.fn(async (enabled: boolean) => {
+      this.isScreenShareEnabled = enabled;
+      return undefined;
+    });
+  }
+
+  class MockRoom {
+    static instances: MockRoom[] = [];
+    listeners = new Map<string, Set<Handler>>();
+    remoteParticipants = new Map();
+    localParticipant = new MockLocalParticipant();
+    options: unknown;
+    connect = vi.fn(async () => undefined);
+    disconnect = vi.fn(async () => {
+      this.emit("disconnected");
+    });
+    on = vi.fn((event: string, handler: Handler) => {
+      const handlers = this.listeners.get(event) ?? new Set<Handler>();
+      handlers.add(handler);
+      this.listeners.set(event, handlers);
+      return this;
+    });
+    removeAllListeners = vi.fn(() => {
+      this.listeners.clear();
+    });
+    emit(event: string, ...args: unknown[]) {
+      for (const handler of this.listeners.get(event) ?? []) handler(...args);
+    }
+    constructor(options?: unknown) {
+      this.options = options;
+      MockRoom.instances.push(this);
+    }
+  }
+
+  const RoomEvent = {
+    ConnectionStateChanged: "connectionStateChanged",
+    Connected: "connected",
+    Reconnecting: "reconnecting",
+    Reconnected: "reconnected",
+    Disconnected: "disconnected",
+    MediaDevicesError: "mediaDevicesError",
+    ParticipantConnected: "participantConnected",
+    ParticipantDisconnected: "participantDisconnected",
+    ParticipantNameChanged: "participantNameChanged",
+    ActiveSpeakersChanged: "activeSpeakersChanged",
+    TrackPublished: "trackPublished",
+    TrackUnpublished: "trackUnpublished",
+    TrackSubscribed: "trackSubscribed",
+    TrackUnsubscribed: "trackUnsubscribed",
+    TrackMuted: "trackMuted",
+    TrackUnmuted: "trackUnmuted",
+    LocalTrackPublished: "localTrackPublished",
+    LocalTrackUnpublished: "localTrackUnpublished",
+  };
+  const ConnectionState = {
+    Disconnected: "disconnected",
+    Connecting: "connecting",
+    Connected: "connected",
+    Reconnecting: "reconnecting",
+    SignalReconnecting: "signalReconnecting",
+  };
+  const Track = {
+    Source: {
+      Camera: "camera",
+      Microphone: "microphone",
+      ScreenShare: "screen_share",
+      ScreenShareAudio: "screen_share_audio",
+    },
+  };
+  return { MockRoom, RoomEvent, ConnectionState, Track };
+});
+
+vi.mock("livekit-client", () => ({
+  Room: livekitMock.MockRoom,
+  RoomEvent: livekitMock.RoomEvent,
+  ConnectionState: livekitMock.ConnectionState,
+  Track: livekitMock.Track,
+}));
 
 const MEETING_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const ORG_ID = "11111111-1111-4111-8111-111111111111";
@@ -123,10 +225,12 @@ describe("Meetings UI flows", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.unstubAllGlobals();
+    livekitMock.MockRoom.instances.splice(0);
   });
 
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     window.history.replaceState(null, "", "/");
   });
 
@@ -233,7 +337,7 @@ describe("Meetings UI flows", () => {
     );
   });
 
-  it("requests guest room access from the public backend route using the URL fragment token", async () => {
+  it("requests guest room access from the public backend route and embeds the LiveKit client", async () => {
     window.history.replaceState(
       null,
       "",
@@ -258,9 +362,121 @@ describe("Meetings UI flows", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Continue to meeting" }));
-    expect(await screen.findByText("Guest room access issued")).toBeInTheDocument();
-    expect(screen.getByText("livekit-token")).toBeInTheDocument();
-    expect(screen.getByText("wss://livekit.example")).toBeInTheDocument();
+    expect(await screen.findByText("Connected")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Meeting room" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Open in new tab/ })).toHaveAttribute(
+      "href",
+      "https://meet.livekit.io/custom?url=wss%3A%2F%2Flivekit.example&token=livekit-token",
+    );
+    const room = livekitMock.MockRoom.instances[0];
+    expect(room.connect).toHaveBeenCalledWith("wss://livekit.example", "livekit-token");
+    expect(room.localParticipant.setMicrophoneEnabled).toHaveBeenCalledWith(true);
+    expect(room.localParticipant.setCameraEnabled).toHaveBeenCalledWith(true);
+  });
+
+  it("polls a provisioning meeting until ready and enables join without reloading", async () => {
+    vi.useFakeTimers();
+    let detailCalls = 0;
+    const fetchMock = vi.fn(async (url: string) => {
+      expect(url).toBe(`/api/kestrel/organizations/meetings/${MEETING_ID}`);
+      detailCalls += 1;
+      return jsonResponse(
+        apiMeeting({
+          meeting_type: "INSTANT",
+          status: detailCalls < 2 ? "PROVISIONING" : "READY",
+        }),
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<MeetingDetail meetingId={MEETING_ID} currentUserId={7} canManageAny={false} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByText(/Provisioning room/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Join meeting/ })).toBeDisabled();
+    expect(detailCalls).toBe(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(detailCalls).toBe(2);
+    expect(screen.getByRole("button", { name: /Join meeting/ })).toBeEnabled();
+    expect(screen.getByText("Ready")).toBeInTheDocument();
+  });
+
+  it("mints a member room token, embeds LiveKit, and returns to join after leaving", async () => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/room-token")) {
+        expect(init?.method).toBe("POST");
+        return jsonResponse({ token: "member-token", url: "wss://livekit.example", expires_in: 300 });
+      }
+      return jsonResponse(apiMeeting({ status: "READY", meeting_type: "INSTANT" }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<MeetingDetail meetingId={MEETING_ID} currentUserId={7} canManageAny={false} />);
+    expect(await screen.findByText("Quarterly planning")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Join meeting/ }));
+    expect(await screen.findByText("Connected")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Join meeting/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Open in new tab/ })).toHaveAttribute(
+      "href",
+      "https://meet.livekit.io/custom?url=wss%3A%2F%2Flivekit.example&token=member-token",
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Leave room/ }));
+    expect(await screen.findByRole("button", { name: /Join meeting/ })).toBeInTheDocument();
+  });
+
+  it("toggles media, reports device errors, and reconnects with fresh room access", async () => {
+    const onRefreshAccess = vi.fn(async () => ({
+      token: "fresh-token",
+      url: "wss://livekit.example",
+      expiresIn: 300,
+    }));
+    const onLeave = vi.fn();
+    render(
+      <LiveKitRoom
+        serverUrl="wss://livekit.example"
+        token="first-token"
+        expiresIn={300}
+        onRefreshAccess={onRefreshAccess}
+        onLeave={onLeave}
+      />,
+    );
+    expect(await screen.findByText("Connected")).toBeInTheDocument();
+    const firstRoom = livekitMock.MockRoom.instances[0];
+    expect(firstRoom.localParticipant.setMicrophoneEnabled).toHaveBeenCalledWith(true);
+    expect(firstRoom.localParticipant.setCameraEnabled).toHaveBeenCalledWith(true);
+    expect(screen.getByText(/1 participant/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Mute mic" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Unmute mic" })).toBeInTheDocument(),
+    );
+    expect(firstRoom.localParticipant.setMicrophoneEnabled).toHaveBeenLastCalledWith(false);
+    firstRoom.localParticipant.setCameraEnabled.mockRejectedValueOnce(new Error("denied"));
+    fireEvent.click(screen.getByRole("button", { name: "Stop camera" }));
+    expect(
+      await screen.findByText("We couldn't change the camera state."),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Share screen" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Stop sharing" })).toBeInTheDocument(),
+    );
+    expect(firstRoom.localParticipant.setScreenShareEnabled).toHaveBeenLastCalledWith(true);
+    act(() => {
+      firstRoom.emit("disconnected");
+    });
+    expect(await screen.findByText("Disconnected")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
+    await waitFor(() => expect(onRefreshAccess).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(livekitMock.MockRoom.instances.length).toBe(2));
+    await waitFor(() =>
+      expect(livekitMock.MockRoom.instances[1].connect).toHaveBeenCalledWith(
+        "wss://livekit.example",
+        "fresh-token",
+      ),
+    );
+    expect(await screen.findByText("Connected")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Leave room/ }));
+    await waitFor(() => expect(onLeave).toHaveBeenCalledTimes(1));
   });
 
   it("requires confirmation before invoking a destructive dialog action and supports Escape", async () => {
