@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { ProfileSettingsNav } from "@/components/app/profile-settings-nav";
 import { Icon } from "@/components/ui/icon";
 import { loadWorkspaceSession } from "@/lib/workspace/session";
 import { membershipRoleLabel } from "@/lib/workspace/types";
@@ -20,6 +21,8 @@ export default async function AccountSettingsPage() {
         </div>
       </header>
 
+      <ProfileSettingsNav />
+
       <div className="settings-grid">
         <section className="panel settings-card" aria-labelledby="account-identity-title">
           <div className="section-heading">
@@ -35,18 +38,15 @@ export default async function AccountSettingsPage() {
             <Icon name="mail" size={19} />
             <strong>{session.user.email}</strong>
           </div>
-          <div className="capability-note" role="note">
-            <Icon name="info" size={18} />
-            <div>
-              <strong>Email change is not available yet</strong>
-              <p>
-                Changing your login email requires verified OTP endpoints and session
-                invalidation on the backend. It has been documented in the backend capability
-                gap report for approval before implementation.
-              </p>
-            </div>
-          </div>
+          <p className="form-context-note">
+            Changing your login email requires a six-digit code sent to the new address. All
+            sessions are invalidated after confirmation.
+          </p>
           <div className="form-actions">
+            <Link className="primary-button link-button" href="/settings/account/email">
+              <Icon name="mail" size={17} />
+              Change email
+            </Link>
             <Link className="secondary-button link-button" href="/profile">
               View profile
             </Link>

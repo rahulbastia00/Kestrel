@@ -90,20 +90,15 @@ export function ProfileMenu({
             <Icon name="settings" size={18} />
             Account settings
           </Link>
-          <button
-            className="profile-menu-item profile-menu-disabled"
-            type="button"
+          <Link
+            className="profile-menu-item"
+            href="/settings/account/email"
             role="menuitem"
-            aria-disabled="true"
-            disabled
-            title="Changing your login email requires backend support that is not yet available."
+            onClick={() => setOpen(false)}
           >
             <Icon name="mail" size={18} />
-            <span>
-              Change email
-              <small>Not available yet</small>
-            </span>
-          </button>
+            Change email
+          </Link>
           <div className="profile-menu-divider" role="separator" />
           <LogoutButton
             className="profile-menu-item profile-menu-signout"

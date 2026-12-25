@@ -1,6 +1,6 @@
 # Backend capability gap report
 
-Date: 2026-12-24. Status: **proposed; requires explicit approval before backend implementation.**
+Date: 2026-12-25. Status: **approved refinement deltas are being implemented incrementally; see [REFINEMENT_IMPLEMENTATION_TRACKER.md](REFINEMENT_IMPLEMENTATION_TRACKER.md). Remaining gaps below still require approval.**
 
 This report is the required ten-part review of backend capabilities requested by the frontend refinement brief that are not present in the current backend contracts. No backend model, migration, route, serializer, permission, or authentication-provider change has been made for these items. Frontend work that can use existing backend contracts proceeds independently on separate feature branches.
 
@@ -15,7 +15,7 @@ The report is based on the checked backend source at `dev` (`83591ac`) and the c
 | Group member add/remove | Assign/remove members from groups | Membership stores `groups` M2M; only `PATCH .../memberships/{id}/role` exists | Missing group membership mutation routes |
 | Member removal/suspension | Suspend/remove organization members and inspect member details | Membership list and role update only; no membership detail, status update, or delete route | Missing membership detail and lifecycle endpoints |
 | Invitation resend/revoke and multi-group assignment | Resend or revoke pending invites and assign several groups | Invitation create accepts singular `group_id`; model supports `PENDING`/`ACCEPTED`/`REVOKED`/`EXPIRED` but no resend/revoke views; only one group FK per invitation | Missing endpoints, token rotation/revocation semantics, and group relation redesign |
-| Global login email change with OTP | Signed-in user changes login email after OTP verification | `User.email` is the unique login identity; `EmailOTP` is used for signup verification only | Missing OTP purpose/state, email-change endpoints, token/session invalidation, uniqueness and audit design |
+| Global login email change with OTP | Signed-in user changes login email after OTP verification | Implemented in `feat/auth-profile-otp-email`: purpose-scoped `EmailOTP` (`SIGNUP`/`CHANGE_EMAIL`) with pending email, `POST /api/auth/change-email/request` and `/verify`, `User.token_version` invalidation, audit events, and Next.js proxy wiring | Implemented; remaining security review is limited to production rate-limit/telemetry operations |
 | Meeting update/reschedule/delete | Edit or drag meetings in calendar | Meeting create/detail/list/cancel and room token only; no PATCH/DELETE route | Missing mutation endpoints and lifecycle-job/audit handling |
 | Post-creation participant management | Add/remove meeting participants or guests after creation | Participant snapshots and guest capabilities are created once at meeting creation | Missing snapshot amendment routes and invariants |
 | Meeting guest capability listing | Show/resend/revoke guest links after creation | `guest_capabilities` returned only in create response; raw tokens are hashed at rest | Missing safe listing/rotation/revocation contract |
@@ -31,7 +31,7 @@ Without approval, the frontend must either omit or clearly disable unsupported a
 - Group rename/archive/delete and member assignment cannot be performed; the UI can only create, list, search, and inspect group membership counts/read-only assignments derived from membership `group_ids`.
 - Members cannot be suspended or removed; member details can only show existing list fields and role updates.
 - Invitations cannot be resent or revoked; the UI can show status, recipient, assigned group, delivery, created, and expiry data but must not show fake resend/revoke controls. Assignment remains single-group until the contract supports multiple groups.
-- Global login email cannot be changed. A disabled "Change Email" menu entry and account-settings explanation are the only safe frontend treatment until the backend plan is approved.
+- Global login email change is implemented via verified OTP, session invalidation, and shared profile/account settings navigation.
 - Meetings cannot be rescheduled, edited, or deleted; calendar drag/drop must remain disabled. Meeting details support cancel and server-validated room-token minting only.
 - Guest links cannot be recovered after creation; they can only be shown once in the create response if the frontend surfaces them safely.
 - Notification UI and server analytics cannot be implemented.
@@ -45,7 +45,7 @@ All routes remain tenant-scoped, require the existing signed bearer authenticati
 3. `PUT/DELETE /api/organizations/groups/{group_id}/members/{membership_id}` (or batch membership IDs), super-admin only; validates tenant membership; audit actions.
 4. `GET /api/organizations/memberships/{membership_id}` returning membership and safe profile fields; `PATCH .../{id}/status` with `ACTIVE|SUSPENDED`; removal only if referential/audit constraints define soft-delete semantics; last-super-admin protection retained.
 5. `POST /api/organizations/invites/{invite_id}/resend` and `/revoke`; resend rotates token/hash and applies cooldown; revoke marks `REVOKED`, invalidates acceptance immediately, and is idempotent; multi-group requires either an M2M through model or explicit `group_ids` validation while preserving legacy `group_id`.
-6. Email change: `POST /api/auth/email-change/request` (or authenticated onboarding endpoint) issuing a purpose-scoped OTP with cooldown/limits, then `POST /api/auth/email-change/verify` with OTP and new email. Verification must enforce case-insensitive uniqueness, revoke/rotate active sessions and cookies, keep the same `User` primary key, memberships, roles, groups, meeting ownership, snapshots, audit references, and historical records. Existing signup OTP purpose must not be reusable.
+6. Email change (implemented): `POST /api/auth/change-email/request` with `new_email` issues a purpose-scoped OTP with request limits, then authenticated `POST /api/auth/change-email/verify` with `code` updates email/verified timestamp, increments `User.token_version` to invalidate signed tokens, clears browser session cookies in the Next.js proxy, and preserves the same `User` primary key, memberships, roles, groups, ownership, snapshots, and audit references.
 7. `PATCH/DELETE /api/organizations/meetings/{meeting_id}` validating lifecycle state, time window, effective role (creator or super admin), and queuing/canceling `RoomLifecycleJob` updates atomically; audit actions.
 8. Participant amendment endpoints or explicit non-support; if added, keep snapshot email uniqueness, guest capability hashing, and meeting status/join-window checks consistent.
 9. Guest capability management endpoint returning only capability metadata and status (never raw tokens) with separate rotate/revoke actions; raw token returned only at creation or rotation.
@@ -59,7 +59,7 @@ All routes remain tenant-scoped, require the existing signed bearer authenticati
 - Group members: existing `Membership.groups` M2M is sufficient; no schema change.
 - Membership detail/suspend: existing `status` supports `ACTIVE`/`SUSPENDED`; no migration unless removal requires a new soft-delete field.
 - Invite resend/revoke: existing status/token fields may suffice; token rotation may need expiry/resend metadata and migrations depending on chosen fields.
-- Email change: likely requires a purpose/identifier column or a dedicated table/constraint for pending email, plus migration; must preserve `User` PK and existing FKs. This is the highest-risk change and needs an explicit security review before implementation.
+- Email change: implemented migration `accounts/0004_emailotp_pending_email_emailotp_purpose_and_more.py` adding `EmailOTP.purpose`, `EmailOTP.pending_email`, and `User.token_version`; preserves `User` PK and existing FKs.
 - Meeting update/delete: existing fields and lifecycle jobs may suffice; rescheduling requires rescheduling/updating pending room jobs; no migration if status/time fields and jobs are reused.
 - Notifications/analytics: new models/indexes only if those capabilities are approved; not prerequisites for the current frontend slices.
 
@@ -115,4 +115,4 @@ Approve only the backend capabilities needed for the next slice, rather than all
 4. Approve meeting update/reschedule/delete and participant/guest management together with lifecycle-job behavior.
 5. Defer notifications and server analytics unless a concrete product need is prioritized.
 
-**Approval status:** not approved. Until explicit approval is recorded, no backend changes for these gaps will be implemented. Independent frontend slices will expose only existing backend capabilities, keep unsupported actions absent or clearly disabled, and document the gaps in each feature report.
+**Approval status:** the five refinement deltas in the brief are approved and tracked in [REFINEMENT_IMPLEMENTATION_TRACKER.md](REFINEMENT_IMPLEMENTATION_TRACKER.md). Email change and the sidebar shell fix are implemented; multi-group invites/actions, Composio OAuth, and embedded LiveKit media are pending their slices. Unrelated gaps above remain not approved.

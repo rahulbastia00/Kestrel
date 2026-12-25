@@ -60,7 +60,8 @@ Base: `dev`. Audit: [FRONTEND_AUDIT.md](FRONTEND_AUDIT.md). All application sour
 
 - **Tracker:** [REFINEMENT_IMPLEMENTATION_TRACKER.md](REFINEMENT_IMPLEMENTATION_TRACKER.md).
 - **Slice 1 (`fix/sidebar-hover-shell`):** hover-only expansion when unpinned with reliable collapse, pinned sidebar pushes layout, Box 1 sidebar switcher removed, `/settings/workspace` added for workspace switching and integration destination, calendar toolbar/legend grouping aligned. Verified with lint, typecheck, 55 Vitest tests, production build, and Chrome DevTools DOM/layout/network checks.
-- **Remaining slices:** `feat/auth-profile-otp-email`, `feat/composio-oauth-mcp`, `feat/invites-multigroup-actions`, `feat/livekit-embedded-media`.
+- **Slice 2 (`feat/auth-profile-otp-email`):** password visibility toggles, shared profile/account settings tabs, enabled Change email flow with purpose-scoped OTP, token-version session invalidation, and Next.js auth proxy wiring. Verified with Django tests, client checks, and Chrome DevTools request/verify/session-invalidation flow.
+- **Remaining slices:** `feat/composio-oauth-mcp`, `feat/invites-multigroup-actions`, `feat/livekit-embedded-media`.
 
 ## Slice 4: Meetings media follow-up
 

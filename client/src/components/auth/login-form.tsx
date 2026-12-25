@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { AuthFrame } from "@/components/auth/auth-frame";
+import { PasswordInput } from "@/components/auth/password-input";
 import { safeNextPath } from "@/lib/auth/next-path";
 import { submitAuth } from "@/lib/auth/submit";
 
@@ -51,10 +52,16 @@ export function LoginForm({ nextPath }: { nextPath?: string | null }) {
           <span>Email address</span>
           <input autoComplete="email" autoFocus name="email" type="email" required maxLength={254} />
         </label>
-        <label className="field">
-          <span>Password</span>
-          <input autoComplete="current-password" name="password" type="password" required maxLength={128} />
-        </label>
+        <div className="field">
+          <label htmlFor="login-password">Password</label>
+          <PasswordInput
+            id="login-password"
+            autoComplete="current-password"
+            name="password"
+            required
+            maxLength={128}
+          />
+        </div>
         {error && <p className="form-error" role="alert">{error}</p>}
         <button className="primary-button" type="submit" disabled={pending} aria-busy={pending}>
           {pending ? "Signing in…" : "Sign in"}

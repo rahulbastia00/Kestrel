@@ -11,6 +11,8 @@ from accounts.serializers import (
     AuthMeMembershipSerializer,
     AuthMeSerializer,
     AuthMeUserSerializer,
+    ChangeEmailRequestSerializer,
+    ChangeEmailVerifySerializer,
     LoginSerializer,
     OnboardingProfileSerializer,
     ResendOTPSerializer,
@@ -23,8 +25,10 @@ from accounts.services import (
     OTPResendLimitReached,
     access_token_for,
     login_with_password,
+    request_email_change,
     resend_verification_code,
     start_signup,
+    verify_email_change,
     verify_signup_code,
 )
 from core.models import AuditLog
@@ -126,6 +130,37 @@ class ResendOTPView(APIView):
             },
             status=status.HTTP_202_ACCEPTED,
         )
+
+
+class ChangeEmailRequestView(APIView):
+    authentication_classes = [SignedBearerAuthentication]
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [AuthRateThrottle]
+
+    def post(self, request):
+        serializer = ChangeEmailRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        request_email_change(request, user=request.user, **serializer.validated_data)
+        return Response(
+            {"detail": "If the address is available, a verification code will be sent."},
+            status=status.HTTP_202_ACCEPTED,
+        )
+
+
+class ChangeEmailVerifyView(APIView):
+    authentication_classes = [SignedBearerAuthentication]
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [AuthRateThrottle]
+
+    def post(self, request):
+        serializer = ChangeEmailVerifySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user, _old_email = verify_email_change(request, user=request.user, **serializer.validated_data)
+        return Response({
+            "detail": "Email updated. Sign in again with your new address.",
+            "email": user.email,
+            "session_invalidated": True,
+        })
 
 
 class AuthMeView(APIView):

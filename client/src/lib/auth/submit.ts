@@ -1,6 +1,12 @@
 import { apiErrorMessage, isRecord, type ApiErrorBody } from "@/lib/api/types";
 
-export type AuthAction = "login" | "signup" | "verify-email" | "resend-otp";
+export type AuthAction =
+  | "login"
+  | "signup"
+  | "verify-email"
+  | "resend-otp"
+  | "change-email-request"
+  | "change-email-verify";
 
 export type AuthSubmitResult =
   | { ok: true; status: number; data: Record<string, unknown> }

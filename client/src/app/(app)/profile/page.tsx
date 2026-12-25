@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { Avatar } from "@/components/app/avatar";
+import { ProfileSettingsNav } from "@/components/app/profile-settings-nav";
 import { Icon } from "@/components/ui/icon";
 import { loadOnboardingProfile, loadWorkspaceSession } from "@/lib/workspace/session";
 import { membershipRoleLabel } from "@/lib/workspace/types";
@@ -27,6 +28,8 @@ export default async function ProfilePage() {
           Edit profile
         </Link>
       </header>
+
+      <ProfileSettingsNav />
 
       {!loaded.ok && (
         <p className="form-error" role="alert">

@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 
 import {
   ORGANIZATION_COOKIE,
@@ -16,13 +16,15 @@ const endpoints = {
   signup: "/api/auth/signup",
   "verify-email": "/api/auth/verify-email",
   "resend-otp": "/api/auth/resend-otp",
+  "change-email-request": "/api/auth/change-email/request",
+  "change-email-verify": "/api/auth/change-email/verify",
 } as const;
 
 type AuthAction = keyof typeof endpoints;
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export async function POST(request: Request, context: { params: Promise<{ action: string }> }) {
+export async function POST(request: NextRequest, context: { params: Promise<{ action: string }> }) {
   const { action } = await context.params;
   if (action === "logout") return logout();
 
@@ -38,15 +40,27 @@ export async function POST(request: Request, context: { params: Promise<{ action
   const validationError = validatePayload(action, parsedBody);
   if (validationError) return NextResponse.json(validationError, { status: 400 });
 
+  const changeEmailAction =
+    action === "change-email-request" || action === "change-email-verify";
+  const sessionToken = changeEmailAction ? request.cookies.get(SESSION_COOKIE)?.value : null;
+  if (changeEmailAction && !sessionToken) {
+    return NextResponse.json({ detail: "Sign in to continue." }, { status: 401 });
+  }
+
   const payload = toPayload(action, parsedBody);
-  const backend = await requestBackend(endpoints[action], payload);
+  const backend = await requestBackend(endpoints[action], payload, { token: sessionToken });
   if (!backend.ok) {
     return NextResponse.json(backend.body, { status: backend.status });
   }
 
   if (action === "signup") return signupAccepted(payload, backend.body);
-  if (action === "resend-otp") {
+  if (action === "resend-otp" || action === "change-email-request") {
     return NextResponse.json(backend.body, { status: backend.status });
+  }
+  if (action === "change-email-verify") {
+    const response = NextResponse.json(backend.body, { status: backend.status });
+    clearSessionCookies(response);
+    return response;
   }
 
   const token = backend.body.access_token;
@@ -76,10 +90,14 @@ export async function POST(request: Request, context: { params: Promise<{ action
 
 function logout() {
   const response = NextResponse.json({ authenticated: false });
+  clearSessionCookies(response);
+  return response;
+}
+
+function clearSessionCookies(response: NextResponse) {
   response.cookies.delete(SESSION_COOKIE);
   response.cookies.delete(ORGANIZATION_COOKIE);
   clearPendingCookies(response);
-  return response;
 }
 
 function signupAccepted(payload: Record<string, unknown>, body: Record<string, unknown>) {
@@ -131,6 +149,20 @@ function validatePayload(
   action: AuthAction,
   body: Record<string, unknown>,
 ): Record<string, string> | null {
+  if (action === "change-email-request") {
+    const newEmail = typeof body.new_email === "string" ? body.new_email.trim() : "";
+    if (!/^[^\s@]+@[^\s@]+$/.test(newEmail) || newEmail.length > 254) {
+      return { new_email: "Enter a valid email address." };
+    }
+    return null;
+  }
+
+  if (action === "change-email-verify") {
+    const code = typeof body.code === "string" ? body.code.trim() : "";
+    if (!/^\d{6}$/.test(code)) return { code: "Enter the six-digit verification code." };
+    return null;
+  }
+
   const email = typeof body.email === "string" ? body.email.trim() : "";
   if (!/^[^\s@]+@[^\s@]+$/.test(email) || email.length > 254) {
     return { email: "Enter a valid email address." };
@@ -186,6 +218,12 @@ function validateInvitationFields(
 }
 
 function toPayload(action: AuthAction, body: Record<string, unknown>): Record<string, unknown> {
+  if (action === "change-email-request") {
+    return { new_email: String(body.new_email).trim().toLowerCase() };
+  }
+  if (action === "change-email-verify") {
+    return { code: String(body.code).trim() };
+  }
   const email = String(body.email).trim().toLowerCase();
   if (action === "verify-email") {
     return {

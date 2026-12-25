@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { AuthFrame } from "@/components/auth/auth-frame";
+import { PasswordInput } from "@/components/auth/password-input";
 import { submitAuth } from "@/lib/auth/submit";
 
 export type SignupInvitation = {
@@ -68,12 +69,11 @@ export function SignupForm({ invitation }: { invitation?: SignupInvitation }) {
         </label>
         <div className="field">
           <label htmlFor="signup-password">Password</label>
-          <input
+          <PasswordInput
             id="signup-password"
             aria-describedby="signup-password-hint"
             autoComplete="new-password"
             name="password"
-            type="password"
             required
             minLength={12}
             maxLength={128}

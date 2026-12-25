@@ -28,6 +28,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     is_active = models.BooleanField(default=False)
     is_staff = models.BooleanField(default=False)
     email_verified_at = models.DateTimeField(null=True, blank=True)
+    token_version = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 
     objects = UserManager()
@@ -40,7 +41,13 @@ class User(AbstractBaseUser, PermissionsMixin):
 
 
 class EmailOTP(models.Model):
+    class Purpose(models.TextChoices):
+        SIGNUP = "SIGNUP", "Signup"
+        CHANGE_EMAIL = "CHANGE_EMAIL", "Change email"
+
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="otp_challenges")
+    purpose = models.CharField(max_length=16, choices=Purpose.choices, default=Purpose.SIGNUP)
+    pending_email = models.EmailField(null=True, blank=True)
     invitation = models.ForeignKey(
         "organizations.Invitation",
         null=True,

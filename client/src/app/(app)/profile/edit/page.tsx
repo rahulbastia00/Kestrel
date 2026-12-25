@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { OnboardingForm } from "@/components/app/onboarding-form";
+import { ProfileSettingsNav } from "@/components/app/profile-settings-nav";
 import { Icon } from "@/components/ui/icon";
 import { loadOnboardingProfile, loadWorkspaceSession } from "@/lib/workspace/session";
 
@@ -25,6 +26,8 @@ export default async function EditProfilePage() {
           Back to profile
         </Link>
       </header>
+
+      <ProfileSettingsNav />
 
       {!loaded.ok && (
         <p className="form-error" role="alert">
@@ -55,8 +58,8 @@ export default async function EditProfilePage() {
             </li>
           </ul>
           <p className="aside-note">
-            Your login email is managed separately in Account Settings. Changing it is not
-            available until backend verification support exists.
+            Your login email is managed separately under Account Settings. Use Change email to
+            verify a new address with a six-digit code.
           </p>
         </aside>
       </div>
