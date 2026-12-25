@@ -123,7 +123,7 @@ describe("Application shell and profile refinements", () => {
     ]);
     expect(breadcrumbsForPath("/calendar")).toEqual([{ label: "Calendar" }]);
     expect(breadcrumbsForPath("/meetings/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")).toEqual([
-      { label: "Meetings", href: "/meetings" },
+      { label: "Meetings" },
       { label: "Meeting Details" },
     ]);
     expect(breadcrumbsForPath("/profile/edit")).toEqual([

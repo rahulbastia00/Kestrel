@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { MeetingDetail } from "@/components/meetings/meeting-detail";
@@ -30,9 +29,6 @@ export default async function MeetingDetailPage({
           <h1>Meeting details</h1>
           <p>Review the meeting, participants, room state, and permitted actions.</p>
         </div>
-        <Link className="secondary-button link-button" href="/meetings">
-          Back to meetings
-        </Link>
       </header>
       <MeetingDetail
         meetingId={id}

@@ -39,6 +39,7 @@ class LiveKitApiBehaviorTests(SimpleTestCase):
         self.assertEqual(lookup_client.room.list_rooms.await_args.args[0].names, ["kstl-test-room"])
         request = create_client.room.create_room.await_args.args[0]
         self.assertEqual(request.name, "kstl-test-room")
+        self.assertEqual(request.empty_timeout, 60)
         self.assertEqual(request.max_participants, 100)
 
     @override_settings(

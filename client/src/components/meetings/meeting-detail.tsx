@@ -263,6 +263,11 @@ export function MeetingDetail({
           </div>
           <div className="meeting-detail-actions">
             {!roomToken && (
+              <Link className="secondary-button link-button" href="/meetings">
+                Back to meetings
+              </Link>
+            )}
+            {!roomToken && (
               <button
                 className="primary-button"
                 type="button"
