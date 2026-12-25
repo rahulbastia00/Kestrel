@@ -188,9 +188,9 @@ describe("Application shell and profile refinements", () => {
       "href",
       "/settings/account",
     );
-    expect(screen.getByRole("menuitem", { name: /Change email/ })).toHaveAttribute(
-      "aria-disabled",
-      "true",
+    expect(screen.getByRole("menuitem", { name: "Change email" })).toHaveAttribute(
+      "href",
+      "/settings/account/email",
     );
     expect(screen.getByRole("menuitem", { name: "Log out" })).toBeEnabled();
   });

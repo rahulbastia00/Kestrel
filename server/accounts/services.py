@@ -79,11 +79,16 @@ def start_signup(request, *, email, password, invitation_id=None, organization_i
 
     user.set_password(password)
     user.save(update_fields=["password"])
-    EmailOTP.objects.filter(user_id=user.pk, consumed_at__isnull=True).update(consumed_at=now)
+    EmailOTP.objects.filter(
+        user_id=user.pk,
+        purpose=EmailOTP.Purpose.SIGNUP,
+        consumed_at__isnull=True,
+    ).update(consumed_at=now)
 
     code = f"{secrets.randbelow(1_000_000):06d}"
     challenge = EmailOTP.objects.create(
         user=user,
+        purpose=EmailOTP.Purpose.SIGNUP,
         invitation=invitation,
         code_hash=make_password(f"{settings.OTP_PEPPER}:{code}"),
         expires_at=now + OTP_LIFETIME,
@@ -107,7 +112,7 @@ def resend_verification_code(request, *, email, invitation_id=None):
 
     challenge = (
         EmailOTP.objects.select_for_update()
-        .filter(user_id=user.pk, consumed_at__isnull=True)
+        .filter(user_id=user.pk, purpose=EmailOTP.Purpose.SIGNUP, consumed_at__isnull=True)
         .order_by("-created_at")
         .first()
     )
@@ -148,7 +153,11 @@ def resend_verification_code(request, *, email, invitation_id=None):
 
 
 def access_token_for(user):
-    return signing.dumps({"user_id": user.pk}, salt="kestrel-access-v1", compress=True)
+    return signing.dumps(
+        {"user_id": user.pk, "token_version": user.token_version},
+        salt="kestrel-access-v1",
+        compress=True,
+    )
 
 
 def verify_signup_code(request, *, email, code, invitation_id=None):
@@ -159,7 +168,7 @@ def verify_signup_code(request, *, email, code, invitation_id=None):
         if user is not None and not user.email_verified_at:
             challenge = (
                 EmailOTP.objects.select_for_update()
-                .filter(user_id=user.pk, consumed_at__isnull=True)
+                .filter(user_id=user.pk, purpose=EmailOTP.Purpose.SIGNUP, consumed_at__isnull=True)
                 .order_by("-created_at")
                 .first()
             )
@@ -246,11 +255,129 @@ def validate_bearer_token(token):
     try:
         data = signing.loads(token, salt="kestrel-access-v1", max_age=ACCESS_TOKEN_LIFETIME)
         user_id = data.get("user_id")
+        token_version = data.get("token_version", 0)
     except (signing.BadSignature, signing.SignatureExpired):
         raise AuthenticationFailed("Invalid or expired access token.") from None
-    if not isinstance(user_id, int):
+    if not isinstance(user_id, int) or not isinstance(token_version, int):
         raise AuthenticationFailed("Invalid or expired access token.")
     user = User.objects.filter(pk=user_id, is_active=True, email_verified_at__isnull=False).first()
-    if user is None:
+    if user is None or user.token_version != token_version:
         raise AuthenticationFailed("Invalid or expired access token.")
     return user
+
+
+@transaction.atomic
+def request_email_change(request, *, user, new_email):
+    new_email = _normalized_email(new_email)
+    locked_user = User.objects.select_for_update().get(pk=user.pk)
+    if new_email == locked_user.email:
+        raise ValidationError({"new_email": "Enter a different email address."})
+    if User.objects.filter(email=new_email).exclude(pk=locked_user.pk).exists():
+        raise ValidationError({"new_email": "That email address is already in use."})
+
+    now = timezone.now()
+    recent_requests = EmailOTP.objects.filter(
+        user_id=locked_user.pk,
+        purpose=EmailOTP.Purpose.CHANGE_EMAIL,
+        created_at__gte=now - OTP_REQUEST_WINDOW,
+    ).count()
+    if recent_requests >= OTP_REQUEST_LIMIT:
+        raise Throttled(wait=60)
+
+    EmailOTP.objects.filter(
+        user_id=locked_user.pk,
+        purpose=EmailOTP.Purpose.CHANGE_EMAIL,
+        consumed_at__isnull=True,
+    ).update(consumed_at=now)
+
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    challenge = EmailOTP.objects.create(
+        user=locked_user,
+        purpose=EmailOTP.Purpose.CHANGE_EMAIL,
+        pending_email=new_email,
+        code_hash=make_password(f"{settings.OTP_PEPPER}:{code}"),
+        expires_at=now + OTP_LIFETIME,
+        last_sent_at=now,
+    )
+    enqueue_email(
+        idempotency_key=f"email-change:{challenge.pk}",
+        recipient=new_email,
+        subject="Confirm your new Kestrel email address",
+        html=(
+            f"<p>Use code <strong>{code}</strong> to confirm this email address for your "
+            "Kestrel account.</p><p>It expires in 10 minutes. If you did not request this "
+            "change, you can ignore this message.</p>"
+        ),
+        request_id=getattr(request, "correlation_id", None),
+    )
+    _audit(
+        request,
+        actor=locked_user,
+        organization=None,
+        action="auth.change_email_requested",
+        target_type="User",
+        target_id=locked_user.pk,
+    )
+    return challenge
+
+
+def verify_email_change(request, *, user, code):
+    now = timezone.now()
+    failure = None
+    result = None
+    with transaction.atomic():
+        locked_user = User.objects.select_for_update().get(pk=user.pk)
+        challenge = (
+            EmailOTP.objects.select_for_update()
+            .filter(
+                user_id=locked_user.pk,
+                purpose=EmailOTP.Purpose.CHANGE_EMAIL,
+                consumed_at__isnull=True,
+            )
+            .order_by("-created_at")
+            .first()
+        )
+        if (
+            challenge is None
+            or challenge.is_expired
+            or challenge.attempts >= OTP_ATTEMPT_LIMIT
+            or not challenge.pending_email
+        ):
+            failure = ValidationError(
+                {"detail": "Invalid or expired verification code."}, code="invalid_otp",
+            )
+        elif not check_password(f"{settings.OTP_PEPPER}:{code}", challenge.code_hash):
+            challenge.attempts += 1
+            if challenge.attempts >= OTP_ATTEMPT_LIMIT:
+                challenge.consumed_at = now
+            challenge.save(update_fields=["attempts", "consumed_at"])
+            failure = ValidationError(
+                {"detail": "Invalid or expired verification code."}, code="invalid_otp",
+            )
+        else:
+            new_email = _normalized_email(challenge.pending_email)
+            if User.objects.filter(email=new_email).exclude(pk=locked_user.pk).exists():
+                failure = ValidationError({"new_email": "That email address is already in use."})
+            else:
+                old_email = locked_user.email
+                locked_user.email = new_email
+                locked_user.email_verified_at = now
+                locked_user.token_version += 1
+                locked_user.save(update_fields=["email", "email_verified_at", "token_version"])
+                EmailOTP.objects.filter(
+                    user_id=locked_user.pk,
+                    purpose=EmailOTP.Purpose.CHANGE_EMAIL,
+                    consumed_at__isnull=True,
+                ).update(consumed_at=now)
+                _audit(
+                    request,
+                    actor=locked_user,
+                    organization=None,
+                    action="auth.email_changed",
+                    target_type="User",
+                    target_id=locked_user.pk,
+                )
+                result = (locked_user, old_email)
+    if failure is not None:
+        raise failure
+    return result

@@ -48,6 +48,17 @@ class LoginSerializer(serializers.Serializer):
         return value.strip().lower()
 
 
+class ChangeEmailRequestSerializer(serializers.Serializer):
+    new_email = serializers.EmailField(max_length=254)
+
+    def validate_new_email(self, value):
+        return value.strip().lower()
+
+
+class ChangeEmailVerifySerializer(serializers.Serializer):
+    code = serializers.RegexField(regex=r"^\d{6}$", trim_whitespace=True)
+
+
 class OnboardingProfileSerializer(serializers.ModelSerializer):
     organization_id = serializers.UUIDField(source="organization.id", read_only=True)
     organization_email = serializers.EmailField(source="user.email", read_only=True)

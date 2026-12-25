@@ -181,6 +181,41 @@ a:hover {
   letter-spacing: 0.24em;
 }
 
+.password-field {
+  position: relative;
+}
+
+.password-field input {
+  padding-right: 48px;
+}
+
+.password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: inline-grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.password-toggle:hover {
+  background: #f0f0f2;
+  color: var(--ink);
+}
+
+.password-toggle:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
 .field-hint {
   color: var(--muted);
   font-size: 13px;
@@ -2962,6 +2997,76 @@ select:focus-visible,
   grid-template-columns: 1fr;
 }
 
+.profile-settings-nav {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 22px;
+  padding: 5px;
+  border: 1px solid var(--hairline);
+  border-radius: 9999px;
+  background: #fafafb;
+}
+
+.profile-settings-tab {
+  padding: 8px 14px;
+  border-radius: 9999px;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.profile-settings-tab:hover {
+  color: var(--ink);
+}
+
+.profile-settings-tab.is-active {
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(20, 22, 28, 0.1);
+  color: var(--ink);
+}
+
+.profile-settings-tab:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.change-email-flow {
+  display: grid;
+  gap: 16px;
+}
+
+.change-email-success {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #cde8d8;
+  border-radius: 16px;
+  background: #f3fbf6;
+}
+
+.change-email-success > div {
+  display: grid;
+  gap: 4px;
+}
+
+.change-email-success h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.change-email-success p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
 .settings-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(280px, 0.75fr);
@@ -3034,6 +3139,16 @@ select:focus-visible,
   .dashboard-insights-grid,
   .settings-grid {
     grid-template-columns: 1fr;
+  }
+
+  .profile-settings-nav {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .profile-settings-tab {
+    flex: 0 0 auto;
   }
 
   .dashboard-stats {

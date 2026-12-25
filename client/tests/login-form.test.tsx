@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ChangeEmailForm } from "@/components/app/change-email-form";
 import { LoginForm } from "@/components/auth/login-form";
 import { SignupForm } from "@/components/auth/signup-form";
 import { VerifyEmailForm } from "@/components/auth/verify-email-form";
@@ -197,6 +198,66 @@ describe("LoginForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
     await waitFor(() => expect(push).toHaveBeenCalledWith(nextPath));
+  });
+
+  it("toggles password visibility on login and signup", () => {
+    render(<LoginForm />);
+    const loginPassword = screen.getByLabelText("Password");
+    expect(loginPassword).toHaveAttribute("type", "password");
+    fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+    expect(loginPassword).toHaveAttribute("type", "text");
+    fireEvent.click(screen.getByRole("button", { name: "Hide password" }));
+    expect(loginPassword).toHaveAttribute("type", "password");
+
+    cleanup();
+    render(<SignupForm />);
+    const signupPassword = screen.getByLabelText("Password");
+    expect(signupPassword).toHaveAttribute("type", "password");
+    fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+    expect(signupPassword).toHaveAttribute("type", "text");
+  });
+
+  it("requests and confirms an email change code in two steps", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 202,
+        json: async () => ({ detail: "If the address is available, a verification code will be sent." }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          detail: "Email updated. Sign in again with your new address.",
+          email: "new@example.com",
+          session_invalidated: true,
+        }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<ChangeEmailForm currentEmail="old@example.com" />);
+    fireEvent.change(screen.getByLabelText("New email address"), {
+      target: { value: "New@Example.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send verification code" }));
+
+    expect(await screen.findByText(/We sent a six-digit code to new@example.com/)).toBeInTheDocument();
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+      new_email: "new@example.com",
+    });
+    fireEvent.change(screen.getByLabelText("Verification code"), {
+      target: { value: "123456" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm new email" }));
+
+    expect(await screen.findByRole("heading", { name: "Email updated" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Sign in with new email" })).toHaveAttribute(
+      "href",
+      "/login",
+    );
+    expect(fetchMock.mock.calls[1]?.[0]).toBe("/api/auth/change-email-verify");
+    expect(JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body))).toEqual({ code: "123456" });
   });
 
   it("ignores unsafe next paths after login", async () => {

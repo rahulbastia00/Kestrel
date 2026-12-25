@@ -381,3 +381,116 @@ class AuthMeBehaviorTests(TestCase):
         self.assertEqual(by_org[str(second.pk)]["role"], "SUPER_ADMIN")
         self.assertIsNone(by_org[str(second.pk)]["profile"])
         self.assertNotIn(str(suspended.pk), by_org)
+
+
+class ChangeEmailBehaviorTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.user = User.objects.create_user(
+            email="change@example.com", password="Strong-password-123", is_active=True,
+        )
+        self.user.email_verified_at = timezone.now()
+        self.user.save(update_fields=["email_verified_at"])
+        self.token = access_token_for(self.user)
+
+    def _request_change(self, new_email, token=None):
+        return self.client.post(
+            "/api/auth/change-email/request",
+            {"new_email": new_email},
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Bearer {token or self.token}",
+        )
+
+    def _verify_change(self, code, token=None):
+        return self.client.post(
+            "/api/auth/change-email/verify",
+            {"code": code},
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Bearer {token or self.token}",
+        )
+
+    @override_settings(OTP_PEPPER="test-otp-pepper")
+    @patch("accounts.services.secrets.randbelow", return_value=654321)
+    def test_request_and_verify_change_email_and_invalidate_existing_sessions(self, _randbelow):
+        requested = self._request_change("new-change@example.com")
+
+        self.assertEqual(requested.status_code, 202)
+        self.assertNotIn("code", requested.json())
+        challenge = EmailOTP.objects.get(
+            user=self.user, purpose=EmailOTP.Purpose.CHANGE_EMAIL,
+        )
+        self.assertEqual(challenge.pending_email, "new-change@example.com")
+        self.assertEqual(EmailOTP.objects.filter(user=self.user, purpose=EmailOTP.Purpose.SIGNUP).count(), 0)
+        delivery = EmailDelivery.objects.get(recipient="new-change@example.com")
+        self.assertNotIn("654321", delivery.payload_ciphertext)
+
+        verified = self._verify_change("654321")
+
+        self.assertEqual(verified.status_code, 200)
+        self.assertTrue(verified.json()["session_invalidated"])
+        self.assertEqual(verified.json()["email"], "new-change@example.com")
+        self.assertNotIn("access_token", verified.json())
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, "new-change@example.com")
+        self.assertEqual(self.user.token_version, 1)
+        self.assertIsNotNone(challenge.__class__.objects.get(pk=challenge.pk).consumed_at)
+
+        stale = self.client.get(
+            "/api/auth/me", HTTP_AUTHORIZATION=f"Bearer {self.token}",
+        )
+        self.assertEqual(stale.status_code, 401)
+        old_login = self.client.post(
+            "/api/auth/login",
+            {"email": "change@example.com", "password": "Strong-password-123"},
+            content_type="application/json",
+        )
+        self.assertEqual(old_login.status_code, 401)
+        new_login = self.client.post(
+            "/api/auth/login",
+            {"email": "new-change@example.com", "password": "Strong-password-123"},
+            content_type="application/json",
+        )
+        self.assertEqual(new_login.status_code, 200)
+        fresh_token = new_login.json()["access_token"]
+        me = self.client.get("/api/auth/me", HTTP_AUTHORIZATION=f"Bearer {fresh_token}")
+        self.assertEqual(me.status_code, 200)
+        self.assertEqual(me.json()["user"]["email"], "new-change@example.com")
+
+    def test_request_rejects_current_and_existing_emails(self):
+        User.objects.create_user(
+            email="taken@example.com", password="Strong-password-123", is_active=True,
+        )
+
+        current = self._request_change("change@example.com")
+        taken = self._request_change("taken@example.com")
+
+        self.assertEqual(current.status_code, 400)
+        self.assertIn("new_email", current.json())
+        self.assertEqual(taken.status_code, 400)
+        self.assertEqual(EmailDelivery.objects.count(), 0)
+        self.assertFalse(EmailOTP.objects.filter(purpose=EmailOTP.Purpose.CHANGE_EMAIL).exists())
+
+    @override_settings(OTP_PEPPER="test-otp-pepper")
+    @patch("accounts.services.secrets.randbelow", return_value=654321)
+    def test_wrong_code_is_counted_and_does_not_change_email(self, _randbelow):
+        self.assertEqual(self._request_change("pending-change@example.com").status_code, 202)
+
+        response = self._verify_change("000000")
+
+        self.assertEqual(response.status_code, 400)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, "change@example.com")
+        self.assertEqual(
+            EmailOTP.objects.get(user=self.user, purpose=EmailOTP.Purpose.CHANGE_EMAIL).attempts,
+            1,
+        )
+        me = self.client.get("/api/auth/me", HTTP_AUTHORIZATION=f"Bearer {self.token}")
+        self.assertEqual(me.status_code, 200)
+
+    def test_change_email_requires_authentication(self):
+        unauthenticated = self.client.post(
+            "/api/auth/change-email/request",
+            {"new_email": "new@example.com"},
+            content_type="application/json",
+        )
+        self.assertEqual(unauthenticated.status_code, 401)
