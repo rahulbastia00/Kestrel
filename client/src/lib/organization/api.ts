@@ -74,7 +74,7 @@ function parseMembership(value: unknown): MembershipRecord | null {
   };
 }
 
-function parseInvitation(value: unknown): InvitationRecord | null {
+export function parseInvitation(value: unknown): InvitationRecord | null {
   if (
     !isRecord(value) ||
     typeof value.id !== "string" ||
@@ -85,15 +85,26 @@ function parseInvitation(value: unknown): InvitationRecord | null {
   ) {
     return null;
   }
-  if (value.group_id !== null && typeof value.group_id !== "string") return null;
+  let groupIds: string[];
+  if (Array.isArray(value.group_ids)) {
+    groupIds = value.group_ids.filter((item): item is string => typeof item === "string");
+    if (groupIds.length !== value.group_ids.length) return null;
+  } else if (value.group_id === null || value.group_id === undefined) {
+    groupIds = [];
+  } else if (typeof value.group_id === "string") {
+    groupIds = [value.group_id];
+  } else {
+    return null;
+  }
   return {
     id: value.id,
     email: value.email,
     status: value.status as InvitationStatus,
-    groupId: value.group_id,
+    groupIds,
     expiresAt: value.expires_at,
     createdAt: value.created_at,
     deliveryStatus: stringValue(value.delivery_status) ?? "NOT_QUEUED",
+    deliveryErrorCode: stringValue(value.delivery_error_code) ?? "",
   };
 }
 
@@ -225,11 +236,11 @@ export async function changeMembershipRole(
 
 export async function sendInvitations(
   emails: string[],
-  groupId: string | null,
+  groupIds: string[],
 ): Promise<ApiResult<InviteBatchResult[]>> {
   const result = await apiRequest<unknown>("organizations/invites", {
     method: "POST",
-    body: { emails, group_id: groupId },
+    body: { emails, group_ids: groupIds },
   });
   if (!result.ok) return result;
   if (!isRecord(result.data) || !Array.isArray(result.data.results)) return unreadable();
@@ -247,6 +258,30 @@ export async function sendInvitations(
     });
   }
   return { ok: true, status: result.status, data: results };
+}
+
+export async function resendInvitation(
+  invitationId: string,
+): Promise<ApiResult<InvitationRecord>> {
+  const result = await apiRequest<unknown>(
+    `organizations/invites/${encodeURIComponent(invitationId)}/resend`,
+    { method: "POST" },
+  );
+  if (!result.ok) return result;
+  const parsed = parseInvitation(result.data);
+  return parsed ? { ok: true, status: result.status, data: parsed } : unreadable();
+}
+
+export async function revokeInvitation(
+  invitationId: string,
+): Promise<ApiResult<InvitationRecord>> {
+  const result = await apiRequest<unknown>(
+    `organizations/invites/${encodeURIComponent(invitationId)}/revoke`,
+    { method: "POST" },
+  );
+  if (!result.ok) return result;
+  const parsed = parseInvitation(result.data);
+  return parsed ? { ok: true, status: result.status, data: parsed } : unreadable();
 }
 
 export async function acceptInvitation(

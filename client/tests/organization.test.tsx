@@ -84,10 +84,12 @@ function invitation(overrides: Record<string, unknown> = {}) {
     id: INVITE_ID,
     email: "teammate@example.com",
     status: "PENDING",
+    group_ids: [GROUP_ID],
     group_id: GROUP_ID,
     expires_at: "2026-12-31T00:00:00Z",
     created_at: "2026-12-24T00:00:00Z",
     delivery_status: "SENT",
+    delivery_error_code: "",
     ...overrides,
   };
 }
@@ -549,11 +551,14 @@ describe("Invitations", () => {
     );
   });
 
-  it("sends normalized invitation batches with per-address results and single-group assignment", async () => {
+  it("sends normalized invitation batches with multi-group assignment and per-address results", async () => {
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       const method = init?.method ?? "GET";
       if (url === "/api/kestrel/organizations/groups") {
-        return jsonResponse(page([group()]));
+        return jsonResponse(page([
+          group(),
+          group({ id: GROUP_ID_2, name: "Support" }),
+        ]));
       }
       if (url === "/api/kestrel/organizations/invites" && method === "POST") {
         return jsonResponse({
@@ -580,14 +585,21 @@ describe("Invitations", () => {
     render(<InviteMembersForm canManage organizationName="Example Org" />);
 
     await waitFor(() =>
-      expect(screen.getByRole("option", { name: "Design" })).toBeInTheDocument(),
+      expect(screen.getByRole("checkbox", { name: "Design" })).toBeInTheDocument(),
     );
     fireEvent.change(screen.getByLabelText("Email addresses"), {
       target: { value: "New@Example.com\nmember@example.com, new@example.com" },
     });
-    fireEvent.change(screen.getByLabelText(/Assign to group/), {
-      target: { value: GROUP_ID },
-    });
+    fireEvent.click(screen.getByRole("button", { name: "Send invitations" }));
+    expect(
+      await screen.findByText("Select at least one group for these invitations."),
+    ).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.filter(([, init]) => init?.method === "POST"),
+    ).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Design" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Support" }));
     fireEvent.click(screen.getByRole("button", { name: "Send invitations" }));
 
     expect(
@@ -601,7 +613,7 @@ describe("Invitations", () => {
     );
     expect(JSON.parse(String(postCall?.[1]?.body))).toEqual({
       emails: ["new@example.com", "member@example.com"],
-      group_id: GROUP_ID,
+      group_ids: [GROUP_ID, GROUP_ID_2],
     });
     expect(screen.getByLabelText("Email addresses")).toHaveValue("");
     expect(screen.getByRole("link", { name: /View invitations/ })).toHaveAttribute(
@@ -612,16 +624,18 @@ describe("Invitations", () => {
 
   it("validates invitation emails before sending and surfaces backend field errors", async () => {
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-      if (url === "/api/kestrel/organizations/groups") return jsonResponse(page([]));
+      if (url === "/api/kestrel/organizations/groups") return jsonResponse(page([group()]));
       if (url === "/api/kestrel/organizations/invites" && init?.method === "POST") {
-        return jsonResponse({ group_id: ["Group does not exist in this organization."] }, 400);
+        return jsonResponse({ group_ids: ["Group does not exist in this organization."] }, 400);
       }
       throw new Error(`Unexpected request ${url}`);
     });
     vi.stubGlobal("fetch", fetchMock);
 
     render(<InviteMembersForm canManage organizationName="Example Org" />);
-    await waitFor(() => expect(screen.getByLabelText("Email addresses")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole("checkbox", { name: "Design" })).toBeInTheDocument(),
+    );
 
     fireEvent.change(screen.getByLabelText("Email addresses"), {
       target: { value: "not-an-email" },
@@ -637,6 +651,7 @@ describe("Invitations", () => {
     fireEvent.change(screen.getByLabelText("Email addresses"), {
       target: { value: "teammate@example.com" },
     });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Design" }));
     fireEvent.click(screen.getByRole("button", { name: "Send invitations" }));
     expect(
       await screen.findByText("Group does not exist in this organization."),
@@ -654,7 +669,7 @@ describe("Invitations", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("renders invitation recipient, organization, group, status, created, expires, and actions columns without unsupported mutations", async () => {
+  it("renders invitation columns with row action menu for resend and revoke", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) => {
@@ -671,15 +686,109 @@ describe("Invitations", () => {
     expect(await screen.findByText("Design")).toBeInTheDocument();
     expect(screen.getByText("Pending")).toBeInTheDocument();
     expect(screen.getAllByText(/Delivery: Sent/).length).toBeGreaterThan(0);
-    expect(
-      screen.getByText(/The backend has no resend or revoke endpoint/),
-    ).toBeInTheDocument();
-    expect(screen.getByText("None available")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Resend|Revoke/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/Every invitation requires at least one group/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Actions for teammate@example.com" }));
+    expect(screen.getByRole("menuitem", { name: "Resend invitation" })).toBeEnabled();
+    expect(screen.getByRole("menuitem", { name: "Revoke invitation" })).toBeEnabled();
+    expect(screen.queryByRole("menuitem", { name: /Copy link/i })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Invite Members/ })).toHaveAttribute(
       "href",
       "/team/invite",
     );
+  });
+
+  it("resends an invitation and updates the row from the response", async () => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/kestrel/organizations/groups") return jsonResponse(page([group()]));
+      if (url === "/api/kestrel/organizations/invites") return jsonResponse(page([invitation()]));
+      if (
+        url === `/api/kestrel/organizations/invites/${INVITE_ID}/resend` &&
+        init?.method === "POST"
+      ) {
+        return jsonResponse(
+          invitation({ delivery_status: "PENDING", expires_at: "2027-01-01T00:00:00Z" }),
+        );
+      }
+      throw new Error(`Unexpected request ${init?.method ?? "GET"} ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<InvitesManager canManage organizationName="Example Org" />);
+    expect(await screen.findByText("teammate@example.com")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Actions for teammate@example.com" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Resend invitation" }));
+
+    expect(
+      await screen.findByText("Invitation resent to teammate@example.com."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Delivery: Queued")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/kestrel/organizations/invites/${INVITE_ID}/resend`,
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
+  it("revokes a pending invitation after confirmation and shows revoked state", async () => {
+    const confirmMock = vi.fn().mockReturnValue(true);
+    vi.stubGlobal("confirm", confirmMock);
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/kestrel/organizations/groups") return jsonResponse(page([group()]));
+      if (url === "/api/kestrel/organizations/invites") return jsonResponse(page([invitation()]));
+      if (
+        url === `/api/kestrel/organizations/invites/${INVITE_ID}/revoke` &&
+        init?.method === "POST"
+      ) {
+        return jsonResponse(invitation({ status: "REVOKED" }));
+      }
+      throw new Error(`Unexpected request ${init?.method ?? "GET"} ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<InvitesManager canManage organizationName="Example Org" />);
+    expect(await screen.findByText("teammate@example.com")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Actions for teammate@example.com" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Revoke invitation" }));
+
+    expect(
+      await screen.findByText("Invitation for teammate@example.com revoked."),
+    ).toBeInTheDocument();
+    expect(confirmMock).toHaveBeenCalledWith(
+      "Revoke the invitation for teammate@example.com? The invitation link will stop working.",
+    );
+    expect(screen.getByText("Revoked")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/kestrel/organizations/invites/${INVITE_ID}/revoke`,
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
+  it("shows delivery failure telemetry and disables invalid row actions by status", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url === "/api/kestrel/organizations/groups") return jsonResponse(page([group()]));
+        if (url === "/api/kestrel/organizations/invites") {
+          return jsonResponse(
+            page([
+              invitation({
+                email: "accepted@example.com",
+                status: "ACCEPTED",
+                delivery_status: "FAILED",
+                delivery_error_code: "http_422",
+              }),
+            ]),
+          );
+        }
+        throw new Error(`Unexpected request ${url}`);
+      }),
+    );
+
+    render(<InvitesManager canManage organizationName="Example Org" />);
+    expect(await screen.findByText("accepted@example.com")).toBeInTheDocument();
+    expect(screen.getByText("Failure code: http_422")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Actions for accepted@example.com" }));
+    expect(screen.getByRole("menuitem", { name: /Resend invitation/ })).toBeDisabled();
+    expect(screen.getByRole("menuitem", { name: /Revoke invitation/ })).toBeDisabled();
   });
 
   it("paginates invitations with backend page numbers", async () => {
@@ -692,7 +801,14 @@ describe("Invitations", () => {
       }
       if (url === "/api/kestrel/organizations/invites?page=2") {
         return jsonResponse(
-          page([invitation({ id: NEW_INVITE_ID, email: "second@example.com", group_id: null })], {
+          page([
+            invitation({
+              id: NEW_INVITE_ID,
+              email: "second@example.com",
+              group_ids: [],
+              group_id: null,
+            }),
+          ], {
             count: 2,
             previous: "http://example.test/invites",
           }),
@@ -728,6 +844,7 @@ describe("Invitations", () => {
     expect(screen.getByText("Invitations are read only for your role")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Invite Members/ })).not.toBeInTheDocument();
     expect(await screen.findByText("Design")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Actions for/ })).not.toBeInTheDocument();
   });
 
   it("shows a load error, retries, and then renders the empty invitations state", async () => {

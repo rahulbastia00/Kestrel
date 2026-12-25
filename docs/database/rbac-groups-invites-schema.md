@@ -1,6 +1,6 @@
 # Groups, memberships, and invitations database schema
 
-The schema is PostgreSQL. This describes the state after `organizations.0002_group_invitation_membership_and_more` and `accounts.0002_emailotp_invitation`. Django's built-in auth and the shared audit/outbox tables are described in [the auth schema](auth-otp-onboarding-schema.md).
+The schema is PostgreSQL. This describes the state after `organizations.0003_invitation_multi_groups_and_resend_count`, `accounts.0002_emailotp_invitation`, and `accounts.0003_emailotp_last_sent_at_emailotp_resend_count_and_more`. Django's built-in auth and the shared audit/outbox tables are described in [the auth schema](auth-otp-onboarding-schema.md).
 
 ## `organizations_organization`
 
@@ -55,11 +55,13 @@ Django's auto-created many-to-many table has a bigint primary key, `membership_i
 | `token_hash` | `varchar(256)` | No | Django password hash; raw token is never stored here. |
 | `status` | `varchar(16)` | No | `PENDING`; `PENDING`, `ACCEPTED`, `REVOKED`, `EXPIRED`. |
 | `created_by_id` | `uuid` | No | FK to membership, protect delete. |
-| `group_id` | `uuid` | Yes | Optional FK to group, set null on delete. |
+| `resend_count` | `smallint` | No | Default `0`; incremented on each resend to scope outbox idempotency keys. |
 | `created_at` | `timestamptz` | No | Django insert timestamp. |
 | `updated_at` | `timestamptz` | No | Django insert/update timestamp. |
 | `expires_at` | `timestamptz` | No | Set to seven days after creation. |
 | `accepted_at` | `timestamptz` | Yes | Set on acceptance. |
+
+Migration `organizations.0003_invitation_multi_groups_and_resend_count` adds the `organizations_invitation_groups` auto-created M2M join table (`invitation_id` FK to `organizations_invitation.id`, `group_id` FK to `organizations_group.id`, both cascade delete, unique on the pair plus FK indexes), copies each legacy `group_id` into the join table, drops `group_id`, and adds `resend_count`. Invitation API validation requires at least one group in the organization.
 
 Constraints: conditional case-insensitive unique `invitation_pending_org_email_unique` on (`organization_id`, `lower(email)`) while `status = 'PENDING'`; check `invitation_status_valid`. Composite indexes on (`organization_id`, `created_at`) and (`organization_id`, `status`).
 
@@ -83,7 +85,7 @@ erDiagram
     organizations_membership }o--o{ organizations_group : assigns
     organizations_organization ||--o{ organizations_invitation : issues
     organizations_membership ||--o{ organizations_invitation : creates
-    organizations_group o|--o{ organizations_invitation : targets
+    organizations_invitation }o--o{ organizations_group : assigns
     organizations_organization ||--o{ organizations_onboardingprofile : scopes
     accounts_user ||--o{ organizations_onboardingprofile : owns
     organizations_invitation o|--o{ accounts_emailotp : binds
@@ -92,6 +94,6 @@ erDiagram
 
 ## Migration notes
 
-`organizations.0002_group_invitation_membership_and_more` creates groups, memberships, and invitations; changes profiles to a per-user/per-organization relation; copies each legacy `Organization.owner` into an active `SUPER_ADMIN` membership; assigns the existing profile to that owner; creates the `backend` and `sales` groups; then makes the profile user required and removes the legacy owner field. `accounts.0002_emailotp_invitation` adds the nullable OTP-to-invitation relation after the invitation table exists. `accounts.0003_...` adds OTP resend tracking fields and constraint.
+`organizations.0002_group_invitation_membership_and_more` creates groups, memberships, and invitations; changes profiles to a per-user/per-organization relation; copies each legacy `Organization.owner` into an active `SUPER_ADMIN` membership; assigns the existing profile to that owner; creates the `backend` and `sales` groups; then makes the profile user required and removes the legacy owner field. `organizations.0003_invitation_multi_groups_and_resend_count` adds the invitation-groups M2M relation, preserves legacy single-group assignments in the join table, drops the singular `group_id`, and adds `resend_count`. `accounts.0002_emailotp_invitation` adds the nullable OTP-to-invitation relation after the invitation table exists. `accounts.0003_...` adds OTP resend tracking fields and constraint.
 
 The migration is data-preserving and reverse migration does not reconstruct the legacy owner field. Review the migration plan against the target database before applying it. Tests use an isolated SQLite test database; production locking and partial-index behavior should be validated on PostgreSQL during deployment.

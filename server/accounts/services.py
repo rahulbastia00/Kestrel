@@ -197,8 +197,9 @@ def verify_signup_code(request, *, email, code, invitation_id=None):
                             organization=organization, user=user,
                             defaults={"role": Membership.Role.MEMBER},
                         )
-                        if invitation.group_id:
-                            membership.groups.add(invitation.group_id)
+                        invitation_groups = list(invitation.groups.all())
+                        if invitation_groups:
+                            membership.groups.add(*invitation_groups)
                         invitation.status = Invitation.Status.ACCEPTED
                         invitation.accepted_at = now
                         invitation.save(update_fields=["status", "accepted_at", "updated_at"])

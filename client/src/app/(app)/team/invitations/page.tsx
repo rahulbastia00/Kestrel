@@ -18,8 +18,8 @@ export default async function TeamInvitationsPage() {
         <div className="page-title">
           <h1>Invitations</h1>
           <p>
-            Invite people to {membership.organization.name} and track acceptance and email
-            delivery.
+            Invite people to {membership.organization.name} and track group assignment,
+            acceptance, and email delivery.
           </p>
         </div>
       </header>

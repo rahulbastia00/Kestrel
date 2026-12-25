@@ -35,6 +35,26 @@ def _lock_super_admin(request):
     return organization
 
 
+def _enqueue_invite_email(request, invitation, token):
+    invite_query = urlencode({
+        "invitation_id": invitation.pk,
+        "organization_id": invitation.organization_id,
+        "token": token,
+    })
+    invite_url = f"{settings.APP_BASE_URL}/invite?{invite_query}"
+    delivery_key = f"invite:{invitation.pk}:{invitation.email}"
+    if invitation.resend_count:
+        delivery_key = f"{delivery_key}:resend:{invitation.resend_count}"
+    return enqueue_email(
+        idempotency_key=delivery_key,
+        recipient=invitation.email,
+        subject="You are invited to Kestrel",
+        html=f"<p>You have been invited to join an organization.</p><p><a href=\"{invite_url}\">Accept invitation</a></p>",
+        organization=invitation.organization,
+        request_id=getattr(request, "correlation_id", None),
+    )
+
+
 class OrganizationView(APIView):
     authentication_classes = [SignedBearerAuthentication]
     permission_classes = [IsAuthenticated, HasOrganizationTenant]
@@ -71,7 +91,7 @@ class GroupListCreateView(OrganizationView):
 
 class InvitationListCreateView(OrganizationView):
     def get(self, request):
-        invitations = Invitation.objects.for_organization(request.organization_id).order_by("-created_at", "-pk")
+        invitations = Invitation.objects.for_organization(request.organization_id).prefetch_related("groups").order_by("-created_at", "-pk")
         page = self.paginate_queryset(invitations)
         return self.get_paginated_response(InvitationSerializer(page, many=True).data)
 
@@ -79,16 +99,17 @@ class InvitationListCreateView(OrganizationView):
         serializer = InviteBatchSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         with transaction.atomic():
-            _lock_super_admin(request)
-            group_id = serializer.validated_data.get("group_id")
-            if group_id and not Group.objects.for_organization(request.organization_id).filter(pk=group_id).exists():
-                raise ValidationError({"group_id": "Group does not exist in this organization."})
+            organization = _lock_super_admin(request)
+            group_ids = serializer.validated_data["group_ids"]
+            groups = list(Group.objects.for_organization(organization.pk).filter(pk__in=group_ids))
+            if len(groups) != len(group_ids):
+                raise ValidationError({"group_ids": "One or more groups do not exist in this organization."})
             results = []
             for email in serializer.validated_data["emails"]:
-                results.append(self._invite(request, email, group_id))
+                results.append(self._invite(request, email, groups))
         return Response({"results": results}, status=status.HTTP_200_OK)
 
-    def _invite(self, request, email, group_id):
+    def _invite(self, request, email, groups):
         token = secrets.token_urlsafe(32)
         expires_at = timezone.now() + timedelta(days=7)
         try:
@@ -103,23 +124,10 @@ class InvitationListCreateView(OrganizationView):
                     email=email,
                     token_hash=make_password(token),
                     created_by=request.membership,
-                    group_id=group_id,
                     expires_at=expires_at,
                 )
-                invite_query = urlencode({
-                    "invitation_id": invitation.pk,
-                    "organization_id": invitation.organization_id,
-                    "token": token,
-                })
-                invite_url = f"{settings.APP_BASE_URL}/invite?{invite_query}"
-                delivery = enqueue_email(
-                    idempotency_key=f"invite:{invitation.pk}:{email}",
-                    recipient=email,
-                    subject="You are invited to Kestrel",
-                    html=f"<p>You have been invited to join an organization.</p><p><a href=\"{invite_url}\">Accept invitation</a></p>",
-                    organization=invitation.organization,
-                    request_id=getattr(request, "correlation_id", None),
-                )
+                invitation.groups.set(groups)
+                delivery = _enqueue_invite_email(request, invitation, token)
                 AuditLog.objects.create(actor=request.user, org=invitation.organization, action="invitation.created",
                     target_type="Invitation", target_id=str(invitation.pk), request_id=getattr(request, "correlation_id", None))
             return {"email": email, "status": "QUEUED", "invitation_id": str(invitation.pk), "delivery_status": delivery.status}
@@ -128,6 +136,71 @@ class InvitationListCreateView(OrganizationView):
                 email=email, status=Invitation.Status.PENDING,
             ).first()
             return {"email": email, "status": "ALREADY_INVITED", "invitation_id": str(existing.pk) if existing else None}
+
+
+class InvitationResendView(OrganizationView):
+    def post(self, request, invitation_id):
+        with transaction.atomic():
+            organization = _lock_super_admin(request)
+            invitation = (
+                Invitation.objects.for_organization(organization.pk)
+                .select_for_update()
+                .prefetch_related("groups")
+                .filter(pk=invitation_id)
+                .first()
+            )
+            if invitation is None:
+                return Response({"detail": "Invitation not found."}, status=404)
+            if invitation.status in (Invitation.Status.ACCEPTED, Invitation.Status.REVOKED):
+                raise ValidationError({"detail": "Only pending or expired invitations can be resent."})
+            token = secrets.token_urlsafe(32)
+            invitation.token_hash = make_password(token)
+            invitation.expires_at = timezone.now() + timedelta(days=7)
+            invitation.status = Invitation.Status.PENDING
+            invitation.resend_count += 1
+            try:
+                with transaction.atomic():
+                    invitation.save(update_fields=[
+                        "token_hash", "expires_at", "status", "resend_count", "updated_at",
+                    ])
+            except IntegrityError:
+                raise ValidationError(
+                    {"detail": "A pending invitation already exists for this email."}
+                ) from None
+            delivery = _enqueue_invite_email(request, invitation, token)
+            AuditLog.objects.create(actor=request.user, org=organization, action="invitation.resent",
+                target_type="Invitation", target_id=str(invitation.pk), request_id=getattr(request, "correlation_id", None))
+        data = InvitationSerializer(invitation).data
+        data["delivery_status"] = delivery.status
+        return Response(data, status=status.HTTP_200_OK)
+
+
+class InvitationRevokeView(OrganizationView):
+    def post(self, request, invitation_id):
+        from notifications.models import EmailDelivery
+        with transaction.atomic():
+            organization = _lock_super_admin(request)
+            invitation = (
+                Invitation.objects.for_organization(organization.pk)
+                .select_for_update()
+                .prefetch_related("groups")
+                .filter(pk=invitation_id)
+                .first()
+            )
+            if invitation is None:
+                return Response({"detail": "Invitation not found."}, status=404)
+            if invitation.status == Invitation.Status.ACCEPTED:
+                raise ValidationError({"detail": "Accepted invitations cannot be revoked."})
+            if invitation.status != Invitation.Status.REVOKED:
+                invitation.status = Invitation.Status.REVOKED
+                invitation.save(update_fields=["status", "updated_at"])
+                EmailDelivery.objects.for_organization(organization.pk).filter(
+                    idempotency_key__startswith=f"invite:{invitation.pk}:",
+                    status=EmailDelivery.Status.PENDING,
+                ).update(status=EmailDelivery.Status.FAILED, last_error_code="invitation_revoked")
+                AuditLog.objects.create(actor=request.user, org=organization, action="invitation.revoked",
+                    target_type="Invitation", target_id=str(invitation.pk), request_id=getattr(request, "correlation_id", None))
+        return Response(InvitationSerializer(invitation).data, status=status.HTTP_200_OK)
 
 
 class MembershipRoleView(OrganizationView):
@@ -180,8 +253,9 @@ class AcceptInvitationView(APIView):
             membership, created = Membership.objects.get_or_create(
                 organization=organization, user=request.user, defaults={"role": Membership.Role.MEMBER},
             )
-            if invitation.group_id:
-                membership.groups.add(invitation.group_id)
+            invitation_groups = list(invitation.groups.all())
+            if invitation_groups:
+                membership.groups.add(*invitation_groups)
             invitation.status = Invitation.Status.ACCEPTED
             invitation.accepted_at = timezone.now()
             invitation.save(update_fields=["status", "accepted_at", "updated_at"])

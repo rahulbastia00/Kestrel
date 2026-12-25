@@ -4404,3 +4404,102 @@ select:focus-visible,
   font-size: 12.5px;
   line-height: 1.55;
 }
+
+.group-fieldset {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.group-fieldset legend {
+  margin-bottom: 4px;
+  padding: 0;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.required-label {
+  margin-left: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.group-fieldset-body {
+  display: grid;
+  gap: 8px;
+}
+
+.group-checklist {
+  display: flex;
+  max-height: 176px;
+  flex-wrap: wrap;
+  gap: 8px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.group-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 11px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: #fafafb;
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.group-check:has(input:checked) {
+  border-color: var(--primary);
+  background: var(--blue-soft);
+}
+
+.group-check.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.group-check small {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.group-check input[type="checkbox"] {
+  width: 16px;
+  min-height: 0;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  border-radius: 4px;
+  accent-color: var(--primary);
+  box-shadow: none;
+}
+
+.group-check input[type="checkbox"]:focus-visible {
+  box-shadow: 0 0 0 3px var(--focus);
+}
+
+.delivery-error-code {
+  color: var(--error);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.action-notice {
+  background: #f0f8f2;
+}
+
+.row-action .row-action-status {
+  color: var(--muted);
+  font-size: 12px;
+}

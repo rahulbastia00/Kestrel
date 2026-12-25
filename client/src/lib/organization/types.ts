@@ -30,10 +30,11 @@ export type InvitationRecord = {
   id: string;
   email: string;
   status: InvitationStatus;
-  groupId: string | null;
+  groupIds: string[];
   expiresAt: string;
   createdAt: string;
   deliveryStatus: string;
+  deliveryErrorCode: string;
 };
 
 export type InviteBatchResult = {

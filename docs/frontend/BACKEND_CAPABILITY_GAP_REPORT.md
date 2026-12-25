@@ -14,7 +14,7 @@ The report is based on the checked backend source at `dev` (`83591ac`) and the c
 | Group rename/delete/archive | Complete group management | `GET/POST /api/organizations/groups` only; `Group.status` supports `ACTIVE`/`ARCHIVED` | Missing detail/update/archive/delete routes |
 | Group member add/remove | Assign/remove members from groups | Membership stores `groups` M2M; only `PATCH .../memberships/{id}/role` exists | Missing group membership mutation routes |
 | Member removal/suspension | Suspend/remove organization members and inspect member details | Membership list and role update only; no membership detail, status update, or delete route | Missing membership detail and lifecycle endpoints |
-| Invitation resend/revoke and multi-group assignment | Resend or revoke pending invites and assign several groups | Invitation create accepts singular `group_id`; model supports `PENDING`/`ACCEPTED`/`REVOKED`/`EXPIRED` but no resend/revoke views; only one group FK per invitation | Missing endpoints, token rotation/revocation semantics, and group relation redesign |
+| Invitation resend/revoke and multi-group assignment | Resend or revoke pending invites and assign several groups | Implemented in `feat/invites-multigroup-actions`: invitations require non-empty `group_ids` (legacy `group_id` accepted), M2M groups join table, `POST /organizations/invites/{id}/resend`, `POST /organizations/invites/{id}/revoke`, delivery error telemetry. Copy link is intentionally omitted because raw tokens are never returned. | Implemented; real external inbox delivery/bounce telemetry remains operational verification |
 | Global login email change with OTP | Signed-in user changes login email after OTP verification | Implemented in `feat/auth-profile-otp-email`: purpose-scoped `EmailOTP` (`SIGNUP`/`CHANGE_EMAIL`) with pending email, `POST /api/auth/change-email/request` and `/verify`, `User.token_version` invalidation, audit events, and Next.js proxy wiring | Implemented; remaining security review is limited to production rate-limit/telemetry operations |
 | Composio GitHub/Jira OAuth integrations | Connect GitHub and Jira through OAuth from onboarding/settings, show status, disconnect | Implemented in `feat/composio-oauth-mcp`: `POST /api/organizations/integrations/connect`, synced `GET /api/organizations/integrations`, revoking `DELETE`, server-derived Composio `user_id`, server-only `COMPOSIO_API_KEY`; legacy credential inputs/probes removed | Implemented; third-party OAuth consent completion and Composio tool execution remain external/deferred |
 | Meeting update/reschedule/delete | Edit or drag meetings in calendar | Meeting create/detail/list/cancel and room token only; no PATCH/DELETE route | Missing mutation endpoints and lifecycle-job/audit handling |
@@ -31,7 +31,7 @@ Without approval, the frontend must either omit or clearly disable unsupported a
 - Organization rename cannot persist; `company_name` on the onboarding profile must not be presented as the organization display name.
 - Group rename/archive/delete and member assignment cannot be performed; the UI can only create, list, search, and inspect group membership counts/read-only assignments derived from membership `group_ids`.
 - Members cannot be suspended or removed; member details can only show existing list fields and role updates.
-- Invitations cannot be resent or revoked; the UI can show status, recipient, assigned group, delivery, created, and expiry data but must not show fake resend/revoke controls. Assignment remains single-group until the contract supports multiple groups.
+- Invitations require at least one group, support multiple assigned groups, and expose Resend and Revoke row actions with delivery status/failure-code telemetry. Copy link remains intentionally absent because raw invite tokens are never returned by list/detail APIs; the UI resends a fresh emailed link instead.
 - Global login email change is implemented via verified OTP, session invalidation, and shared profile/account settings navigation.
 - GitHub and Jira connections are implemented through Composio-managed OAuth in onboarding and Workspace Settings; static provider token env dependencies and probes are removed. Completing provider consent still requires the user's external GitHub/Jira login.
 - Meetings cannot be rescheduled, edited, or deleted; calendar drag/drop must remain disabled. Meeting details support cancel and server-validated room-token minting only.
@@ -46,7 +46,7 @@ All routes remain tenant-scoped, require the existing signed bearer authenticati
 2. `PATCH /api/organizations/groups/{group_id}` with `{ "name"?, "status"? }`, `DELETE /api/organizations/groups/{group_id}` (or archive via status), super-admin only; returns updated group or 204; audit actions; define archival/delete behavior for active invitations explicitly.
 3. `PUT/DELETE /api/organizations/groups/{group_id}/members/{membership_id}` (or batch membership IDs), super-admin only; validates tenant membership; audit actions.
 4. `GET /api/organizations/memberships/{membership_id}` returning membership and safe profile fields; `PATCH .../{id}/status` with `ACTIVE|SUSPENDED`; removal only if referential/audit constraints define soft-delete semantics; last-super-admin protection retained.
-5. `POST /api/organizations/invites/{invite_id}/resend` and `/revoke`; resend rotates token/hash and applies cooldown; revoke marks `REVOKED`, invalidates acceptance immediately, and is idempotent; multi-group requires either an M2M through model or explicit `group_ids` validation while preserving legacy `group_id`.
+5. Invitation resend/revoke and multi-group assignment (implemented): `POST /api/organizations/invites/{invite_id}/resend` rotates token/hash, resets expiry, increments `resend_count`, and requeues delivery; `POST /api/organizations/invites/{invite_id}/revoke` idempotently marks `REVOKED`, cancels pending outbox rows, and blocks acceptance; `group_ids` is mandatory on create with legacy `group_id` compatibility.
 6. Email change (implemented): `POST /api/auth/change-email/request` with `new_email` issues a purpose-scoped OTP with request limits, then authenticated `POST /api/auth/change-email/verify` with `code` updates email/verified timestamp, increments `User.token_version` to invalidate signed tokens, clears browser session cookies in the Next.js proxy, and preserves the same `User` primary key, memberships, roles, groups, ownership, snapshots, and audit references.
 7. `PATCH/DELETE /api/organizations/meetings/{meeting_id}` validating lifecycle state, time window, effective role (creator or super admin), and queuing/canceling `RoomLifecycleJob` updates atomically; audit actions.
 8. Participant amendment endpoints or explicit non-support; if added, keep snapshot email uniqueness, guest capability hashing, and meeting status/join-window checks consistent.
@@ -57,10 +57,10 @@ All routes remain tenant-scoped, require the existing signed bearer authenticati
 ## 4. Data model and migration impact
 
 - Organization rename: no migration.
-- Group rename/archive: no migration for rename/status; multipart or M2M invitation groups may require migration if multi-group invites are approved. Deletion needs an explicit policy for invitations and historical records.
+- Group rename/archive: no migration for rename/status. Invitation multi-group support is implemented in `organizations.0003` (join table, legacy assignment copy, `group_id` drop, `resend_count`). Deletion needs an explicit policy for invitations and historical records.
 - Group members: existing `Membership.groups` M2M is sufficient; no schema change.
 - Membership detail/suspend: existing `status` supports `ACTIVE`/`SUSPENDED`; no migration unless removal requires a new soft-delete field.
-- Invite resend/revoke: existing status/token fields may suffice; token rotation may need expiry/resend metadata and migrations depending on chosen fields.
+- Invite resend/revoke: implemented migration `organizations/0003_invitation_multi_groups_and_resend_count.py` adds the groups M2M, `resend_count`, backfills legacy `group_id`, and drops the singular column.
 - Email change: implemented migration `accounts/0004_emailotp_pending_email_emailotp_purpose_and_more.py` adding `EmailOTP.purpose`, `EmailOTP.pending_email`, and `User.token_version`; preserves `User` PK and existing FKs.
 - Meeting update/delete: existing fields and lifecycle jobs may suffice; rescheduling requires rescheduling/updating pending room jobs; no migration if status/time fields and jobs are reused.
 - Notifications/analytics: new models/indexes only if those capabilities are approved; not prerequisites for the current frontend slices.
@@ -85,7 +85,7 @@ All routes remain tenant-scoped, require the existing signed bearer authenticati
 ## 7. Backward compatibility and existing behavior
 
 - Existing endpoints and response fields remain unchanged. New fields should be additive and optional in parsers until all clients migrate.
-- Existing single-group invitation creation (`group_id`) remains accepted; multi-group support must be additive (`group_ids`) or versioned.
+- Existing single-group invitation creation (`group_id`) remains accepted and is merged into `group_ids`; all list responses expose `group_ids` with a legacy `group_id` alias, while raw tokens remain absent.
 - Existing login/session cookies and bearer token lifecycle stay unchanged except for explicit email-change session invalidation.
 - Existing meeting create/cancel/room-token semantics remain intact; rescheduling must preserve join-window and provisioning checks.
 - Frontend allows unsupported controls to be added later behind capability checks/feature flags without pretending a mutation succeeded.
@@ -117,4 +117,4 @@ Approve only the backend capabilities needed for the next slice, rather than all
 4. Approve meeting update/reschedule/delete and participant/guest management together with lifecycle-job behavior.
 5. Defer notifications and server analytics unless a concrete product need is prioritized.
 
-**Approval status:** the five refinement deltas in the brief are approved and tracked in [REFINEMENT_IMPLEMENTATION_TRACKER.md](REFINEMENT_IMPLEMENTATION_TRACKER.md). The sidebar shell fix, email change, and Composio OAuth integrations are implemented; multi-group invites/actions and embedded LiveKit media are pending their slices. Unrelated gaps above remain not approved.
+**Approval status:** the five refinement deltas in the brief are approved and tracked in [REFINEMENT_IMPLEMENTATION_TRACKER.md](REFINEMENT_IMPLEMENTATION_TRACKER.md). The sidebar shell fix, email change, Composio OAuth integrations, and multi-group invites/actions are implemented; embedded LiveKit media is pending its slice. Unrelated gaps above remain not approved.
