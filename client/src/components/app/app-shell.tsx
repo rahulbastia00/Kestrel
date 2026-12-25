@@ -1,20 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
 import { AppHeader } from "@/components/app/app-header";
 import { ProfileMenu } from "@/components/app/profile-menu";
 import { Icon, type IconName } from "@/components/ui/icon";
-import { switchOrganization } from "@/lib/api/client";
-import { apiErrorMessage } from "@/lib/api/types";
-import {
-  isMembershipComplete,
-  membershipRoleLabel,
-  type Membership,
-  type WorkspaceSession,
-} from "@/lib/workspace/types";
+import type { Membership, WorkspaceSession } from "@/lib/workspace/types";
 
 type NavItem = { href: string; label: string; icon: IconName; match: string[] };
 
@@ -28,6 +21,12 @@ const navigation: NavItem[] = [
   },
   { href: "/calendar", label: "Calendar", icon: "calendar", match: ["/calendar"] },
   { href: "/meetings", label: "Meetings", icon: "video", match: ["/meetings"] },
+  {
+    href: "/settings/workspace",
+    label: "Workspace settings",
+    icon: "settings",
+    match: ["/settings/workspace"],
+  },
 ];
 
 export function AppShell({
@@ -40,40 +39,25 @@ export function AppShell({
   children: ReactNode;
 }) {
   const pathname = usePathname();
-  const router = useRouter();
   const [mobileOpenAtPath, setMobileOpenAtPath] = useState<string | null>(null);
   const mobileOpen = mobileOpenAtPath === pathname;
   const setMobileOpen = (open: boolean) => setMobileOpenAtPath(open ? pathname : null);
   const [pinned, setPinned] = useState(false);
-  const [switching, setSwitching] = useState(false);
-  const [switchError, setSwitchError] = useState("");
-
-  async function handleOrganizationChange(organizationId: string) {
-    if (!organizationId || organizationId === membership.organization.id || switching) return;
-    setSwitching(true);
-    setSwitchError("");
-    const result = await switchOrganization(organizationId);
-    if (!result.ok) {
-      setSwitching(false);
-      setSwitchError(apiErrorMessage(result.body, "We couldn't switch workspaces. Try again."));
-      return;
-    }
-    const nextMembership = session.memberships.find(
-      (item) => item.organization.id === organizationId,
-    );
-    const destination =
-      nextMembership && isMembershipComplete(nextMembership) ? "/workspace" : "/onboarding";
-    router.push(destination);
-    router.refresh();
-    setSwitching(false);
-  }
+  const [hovered, setHovered] = useState(false);
+  const expanded = pinned || hovered;
 
   return (
-    <div className="app-frame">
+    <div className={`app-frame${pinned ? " is-pinned" : ""}`}>
       <aside
         className={`app-sidebar${mobileOpen ? " is-open" : ""}`}
         aria-label="Workspace navigation"
         data-pinned={pinned ? "true" : "false"}
+        data-hovered={hovered ? "true" : "false"}
+        data-expanded={expanded ? "true" : "false"}
+        onPointerEnter={() => {
+          if (!pinned) setHovered(true);
+        }}
+        onPointerLeave={() => setHovered(false)}
       >
         <div className="sidebar-inner">
           <div className="sidebar-top">
@@ -105,38 +89,6 @@ export function AppShell({
             </button>
           </div>
 
-          <div className="workspace-switcher">
-            <span className="workspace-avatar" aria-hidden="true">
-              {membership.organization.name.trim().slice(0, 1).toUpperCase()}
-            </span>
-            <label htmlFor="workspace-select">Organization</label>
-            <div className="select-wrap">
-              <select
-                id="workspace-select"
-                value={membership.organization.id}
-                onChange={(event) => handleOrganizationChange(event.target.value)}
-                disabled={switching || session.memberships.length < 2}
-              >
-                {session.memberships.map((item) => (
-                  <option key={item.organization.id} value={item.organization.id}>
-                    {item.organization.name}
-                  </option>
-                ))}
-              </select>
-              <Icon name="chevron-down" size={16} />
-            </div>
-            <div className="workspace-meta">
-              <span>{membershipRoleLabel(membership.role)}</span>
-              <span aria-hidden="true">·</span>
-              <span>{membership.organization.status === "ACTIVE" ? "Active" : "Setup pending"}</span>
-            </div>
-            {switchError && (
-              <p className="inline-error" role="alert">
-                {switchError}
-              </p>
-            )}
-          </div>
-
           <nav className="sidebar-nav" aria-label="Primary">
             {navigation.map((item) => {
               const active = item.match.some(
@@ -146,7 +98,11 @@ export function AppShell({
                 <Link
                   key={item.href}
                   href={item.href}
-                  onClick={() => setMobileOpen(false)}
+                  onClick={(event) => {
+                    event.currentTarget.blur();
+                    setHovered(false);
+                    setMobileOpen(false);
+                  }}
                   className={`nav-link${active ? " is-active" : ""}`}
                   aria-current={active ? "page" : undefined}
                   title={item.label}

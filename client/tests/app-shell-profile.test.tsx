@@ -144,12 +144,35 @@ describe("Application shell and profile refinements", () => {
       "href",
       "/team/members",
     );
+    expect(screen.getByRole("link", { name: "Workspace settings" })).toHaveAttribute(
+      "href",
+      "/settings/workspace",
+    );
+    expect(screen.queryByLabelText("Organization")).not.toBeInTheDocument();
+    const sidebar = screen.getByLabelText("Workspace navigation");
+    expect(sidebar).toHaveAttribute("data-expanded", "false");
+    fireEvent.pointerEnter(sidebar);
+    expect(sidebar).toHaveAttribute("data-hovered", "true");
+    expect(sidebar).toHaveAttribute("data-expanded", "true");
+    fireEvent.pointerLeave(sidebar);
+    expect(sidebar).toHaveAttribute("data-expanded", "false");
+    fireEvent.pointerEnter(sidebar);
+    fireEvent.click(screen.getByRole("link", { name: "Calendar" }));
+    fireEvent.pointerLeave(sidebar);
+    expect(sidebar).toHaveAttribute("data-expanded", "false");
+
     const pin = screen.getByRole("button", { name: "Pin navigation open" });
     fireEvent.click(pin);
     expect(screen.getByRole("button", { name: "Collapse navigation" })).toHaveAttribute(
       "aria-expanded",
       "true",
     );
+    expect(sidebar).toHaveAttribute("data-expanded", "true");
+    expect(sidebar.parentElement).toHaveClass("is-pinned");
+    fireEvent.pointerLeave(sidebar);
+    expect(sidebar).toHaveAttribute("data-expanded", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Collapse navigation" }));
+    expect(sidebar).toHaveAttribute("data-expanded", "false");
 
     fireEvent.click(screen.getByRole("button", { name: /Alex Founder/ }));
     expect(screen.getByRole("menu", { name: "Account menu" })).toBeInTheDocument();

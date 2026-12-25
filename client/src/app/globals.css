@@ -1911,6 +1911,11 @@ select:focus-visible,
 
 .app-frame {
   grid-template-columns: 76px minmax(0, 1fr);
+  transition: grid-template-columns 220ms var(--ease-out);
+}
+
+.app-frame.is-pinned {
+  grid-template-columns: 268px minmax(0, 1fr);
 }
 
 .app-sidebar {
@@ -1921,9 +1926,7 @@ select:focus-visible,
   transition: width 220ms var(--ease-out), box-shadow 220ms var(--ease-out);
 }
 
-.app-sidebar:hover,
-.app-sidebar:focus-within,
-.app-sidebar[data-pinned="true"] {
+.app-sidebar[data-expanded="true"] {
   width: 268px;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04), 0 16px 38px rgba(41, 42, 46, 0.12);
 }
@@ -1948,54 +1951,23 @@ select:focus-visible,
   display: none;
 }
 
-.app-sidebar:not(:hover):not(:focus-within):not([data-pinned="true"]) .sidebar-wordmark .wordmark-full {
+.app-sidebar[data-expanded="false"] .sidebar-wordmark .wordmark-full {
   display: none;
 }
 
-.app-sidebar:not(:hover):not(:focus-within):not([data-pinned="true"]) .sidebar-wordmark .wordmark-mark {
+.app-sidebar[data-expanded="false"] .sidebar-wordmark .wordmark-mark {
   display: inline;
 }
 
-.app-sidebar:not(:hover):not(:focus-within):not([data-pinned="true"]) .workspace-switcher {
-  position: relative;
-  width: 44px;
-  height: 44px;
-  margin-left: 0;
-  padding: 0;
-  border-radius: 14px;
-  background: var(--blue-soft);
-  overflow: hidden;
-}
-
-.app-sidebar:not(:hover):not(:focus-within):not([data-pinned="true"]) .workspace-switcher > :not(.workspace-avatar) {
-  opacity: 0;
-  pointer-events: none;
-}
-
-.workspace-avatar {
-  display: none;
-}
-
-.app-sidebar:not(:hover):not(:focus-within):not([data-pinned="true"]) .workspace-avatar {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  color: var(--primary);
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.workspace-switcher,
 .nav-label,
 .account-copy,
 .profile-menu-chevron {
   transition: opacity 160ms var(--ease-out);
 }
 
-.app-sidebar:not(:hover):not(:focus-within):not([data-pinned="true"]) .nav-label,
-.app-sidebar:not(:hover):not(:focus-within):not([data-pinned="true"]) .account-copy,
-.app-sidebar:not(:hover):not(:focus-within):not([data-pinned="true"]) .profile-menu-chevron {
+.app-sidebar[data-expanded="false"] .nav-label,
+.app-sidebar[data-expanded="false"] .account-copy,
+.app-sidebar[data-expanded="false"] .profile-menu-chevron {
   opacity: 0;
 }
 
@@ -3079,13 +3051,13 @@ select:focus-visible,
 }
 
 @media (max-width: 900px) {
-  .app-frame {
+  .app-frame,
+  .app-frame.is-pinned {
     grid-template-columns: 1fr;
   }
 
   .app-sidebar,
-  .app-sidebar:hover,
-  .app-sidebar:focus-within,
+  .app-sidebar[data-expanded="true"],
   .app-sidebar[data-pinned="true"] {
     width: min(310px, 86vw);
     padding: 0;
@@ -3098,37 +3070,17 @@ select:focus-visible,
   }
 
   .app-sidebar .sidebar-wordmark .wordmark-full,
-  .app-sidebar:not(:hover):not(:focus-within):not([data-pinned="true"]) .sidebar-wordmark .wordmark-full {
+  .app-sidebar[data-expanded="false"] .sidebar-wordmark .wordmark-full {
     display: inline;
   }
 
   .app-sidebar .sidebar-wordmark .wordmark-mark,
-  .app-sidebar:not(:hover):not(:focus-within):not([data-pinned="true"]) .sidebar-wordmark .wordmark-mark {
+  .app-sidebar[data-expanded="false"] .sidebar-wordmark .wordmark-mark {
     display: none;
   }
 
   .sidebar-toggle {
     display: none;
-  }
-
-  .app-sidebar .workspace-switcher,
-  .app-sidebar:not(:hover):not(:focus-within):not([data-pinned="true"]) .workspace-switcher {
-    width: auto;
-    height: auto;
-    padding: 12px;
-    border: 1px solid var(--hairline);
-    border-radius: 18px;
-    background: #fafafb;
-  }
-
-  .app-sidebar .workspace-switcher > :not(.workspace-avatar),
-  .app-sidebar:not(:hover):not(:focus-within):not([data-pinned="true"]) .workspace-switcher > :not(.workspace-avatar) {
-    opacity: 1;
-    pointer-events: auto;
-  }
-
-  .workspace-avatar {
-    display: none !important;
   }
 
   .app-sidebar .nav-link {
@@ -3138,9 +3090,9 @@ select:focus-visible,
   .app-sidebar .nav-label,
   .app-sidebar .account-copy,
   .app-sidebar .profile-menu-chevron,
-  .app-sidebar:not(:hover):not(:focus-within):not([data-pinned="true"]) .nav-label,
-  .app-sidebar:not(:hover):not(:focus-within):not([data-pinned="true"]) .account-copy,
-  .app-sidebar:not(:hover):not(:focus-within):not([data-pinned="true"]) .profile-menu-chevron {
+  .app-sidebar[data-expanded="false"] .nav-label,
+  .app-sidebar[data-expanded="false"] .account-copy,
+  .app-sidebar[data-expanded="false"] .profile-menu-chevron {
     opacity: 1;
   }
 
@@ -3335,6 +3287,12 @@ select:focus-visible,
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.meeting-toolbar-meta {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
 }
 
 .meeting-toolbar-actions {
