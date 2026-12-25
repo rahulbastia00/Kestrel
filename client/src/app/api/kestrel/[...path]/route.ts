@@ -20,9 +20,9 @@ const allowedRoutes: Array<{ pattern: RegExp; methods: Method[] }> = [
   { pattern: new RegExp(`^organizations\\/meetings\\/${UUID}\\/cancel$`, "i"), methods: ["POST"] },
   { pattern: new RegExp(`^organizations\\/meetings\\/${UUID}\\/room-token$`, "i"), methods: ["POST"] },
   { pattern: /^meetings\/guest-room-token$/, methods: ["POST"] },
-  { pattern: /^organizations\/integrations$/, methods: ["GET", "POST"] },
+  { pattern: /^organizations\/integrations$/, methods: ["GET"] },
+  { pattern: /^organizations\/integrations\/connect$/, methods: ["POST"] },
   { pattern: new RegExp(`^organizations\\/integrations\\/${UUID}$`, "i"), methods: ["DELETE"] },
-  { pattern: new RegExp(`^organizations\\/integrations\\/${UUID}\\/probe$`, "i"), methods: ["POST"] },
 ];
 
 function isAllowed(path: string, method: string): method is Method {

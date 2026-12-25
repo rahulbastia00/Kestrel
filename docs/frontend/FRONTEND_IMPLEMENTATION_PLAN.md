@@ -61,24 +61,24 @@ Base: `dev`. Audit: [FRONTEND_AUDIT.md](FRONTEND_AUDIT.md). All application sour
 - **Tracker:** [REFINEMENT_IMPLEMENTATION_TRACKER.md](REFINEMENT_IMPLEMENTATION_TRACKER.md).
 - **Slice 1 (`fix/sidebar-hover-shell`):** hover-only expansion when unpinned with reliable collapse, pinned sidebar pushes layout, Box 1 sidebar switcher removed, `/settings/workspace` added for workspace switching and integration destination, calendar toolbar/legend grouping aligned. Verified with lint, typecheck, 55 Vitest tests, production build, and Chrome DevTools DOM/layout/network checks.
 - **Slice 2 (`feat/auth-profile-otp-email`):** password visibility toggles, shared profile/account settings tabs, enabled Change email flow with purpose-scoped OTP, token-version session invalidation, and Next.js auth proxy wiring. Verified with Django tests, client checks, and Chrome DevTools request/verify/session-invalidation flow.
-- **Remaining slices:** `feat/composio-oauth-mcp`, `feat/invites-multigroup-actions`, `feat/livekit-embedded-media`.
+- **Slice 3 (`feat/composio-oauth-mcp`):** Composio-managed GitHub/Jira OAuth connect triggers in onboarding and Workspace Settings, server-derived user IDs, status sync/revoke, legacy credential/probe removal, server-only `COMPOSIO_API_KEY`. Verified with 76 Django tests, 63 Vitest tests, lint, typecheck, production build, and Chrome DevTools live link/pending/disconnect checks.
+- **Remaining slices:** `feat/invites-multigroup-actions`, `feat/livekit-embedded-media`.
 
 ## Slice 4: Meetings media follow-up
 
-- **Branch:** not started.
-- **Objective:** Add an actual LiveKit room client experience only after product approval and a configured non-production LiveKit service for live verification.
-- **Scope:** Join media flow for members and guests, reconnect/error states, and device handling; preserve the backend token eligibility rules validated in Slice 3c.
-- **Validation:** Live media join must be exercised with a controlled LocalKit/LiveKit environment before claiming success.
+- **Branch:** `feat/livekit-embedded-media` (planned).
+- **Objective:** Embed the LiveKit WebRTC client in member and guest meeting views, poll provisioning until `READY`/`ACTIVE`, offer an explicit external join option, and verify media lifecycle against the configured local LiveKit service.
+- **Scope:** Camera/microphone/screen share controls, participant list, reconnect/error/device states, and guest join continuity; preserve backend token eligibility rules validated in Slice 3c.
+- **Validation:** Exercise join/leave/media lifecycle with a controlled LiveKit environment before claiming success.
 
 ## Slice 5: Integrations
 
-- **Branch:** `feat/frontend-integrations`.
-- **Objective:** List/configure supported GitHub, Jira, and Composio records, queue probes, show health, and disable a connection.
-- **Routes/components:** Integration settings, provider-specific configuration, probe status.
-- **APIs/database/docs:** Integration endpoints; integration models; `docs/features/integrations/jira-github-composio.md`.
-- **Validation and states:** Never repopulate stored credentials. Render sanitized health/error codes and asynchronous probe outcomes. Composio remains configuration-only.
-- **Checks:** Credential-redaction behavior tests and controlled non-production APIs. Provider probes require safe test settings/workers.
-- **Acceptance:** Secrets disappear after submit and never appear in API responses or reports.
+- **Branch:** `feat/composio-oauth-mcp` (completed).
+- **Objective:** Connect GitHub and Jira through Composio-managed OAuth from onboarding and Workspace Settings, show synced status, allow disconnect, and keep provider credentials out of the browser.
+- **Routes/components:** `ComposioIntegrations` in `/onboarding` and `/settings/workspace`; `/api/kestrel/organizations/integrations*` proxy.
+- **APIs/database/docs:** Connect/list/disconnect routes; Composio connection fields and legacy cleanup migrations; `docs/features/integrations/jira-github-composio.md`.
+- **Validation and states:** Connect, reconnect, pending, active, rate-limited, needs-reauth, disconnect, super-admin-only, and sanitized error states; static credential inputs and probe worker removed.
+- **Checks:** Django checks/tests/migration check, client lint/typecheck/Vitest/build, and Chrome DevTools live link/pending/disconnect checks recorded in the tracker.
 
 ## Slice 6: Responsive/accessibility closeout and verification
 

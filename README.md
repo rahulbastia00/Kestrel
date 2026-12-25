@@ -26,7 +26,7 @@ The cross-layer documentation index is [docs/README.md](docs/README.md). For the
 
 ## Run the backend
 
-Set a PostgreSQL `DATABASE_URL`, a strong `DJANGO_SECRET_KEY`, an `OTP_PEPPER`, a Resend API key, and the applicable Fernet keys in `server/.env` before you run migrations. Configure `INTEGRATION_FERNET_KEY` to save Jira or GitHub credentials.
+Set a PostgreSQL `DATABASE_URL`, a strong `DJANGO_SECRET_KEY`, an `OTP_PEPPER`, a Resend API key, and `OUTBOX_FERNET_KEY` in `server/.env` before you run migrations. Configure `COMPOSIO_API_KEY` on the server for GitHub and Jira Composio OAuth connections; static GitHub/Jira tokens and `INTEGRATION_FERNET_KEY` are no longer used.
 
 ```sh
 cd server
