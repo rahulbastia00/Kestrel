@@ -1,8 +1,8 @@
 # Backend capability gap report
 
-Date: 2026-12-25. Status: **verified feature work is being completed on `feat/meeting-reschedule-invites`; merge remains gated on authenticated browser verification. See [REFINEMENT_IMPLEMENTATION_TRACKER.md](REFINEMENT_IMPLEMENTATION_TRACKER.md).**
+Date: 2026-12-25. Status: **rescheduling and in-room participant invitations are merged to `dev` in `1be35cf`; authenticated browser verification remains pending. See [REFINEMENT_IMPLEMENTATION_TRACKER.md](REFINEMENT_IMPLEMENTATION_TRACKER.md).**
 
-This report is the required ten-part review of backend capabilities requested by the frontend refinement brief that are not present in the current backend contracts. No backend model, migration, route, serializer, permission, or authentication-provider change has been made for these items. Frontend work that can use existing backend contracts proceeds independently on separate feature branches.
+This report tracks backend capabilities requested by the frontend refinement brief, including items completed since the initial review and remaining gaps. Meeting rescheduling and post-creation participant addition now have backend routes and tests; the unrelated listed gaps remain out of scope.
 
 The report is based on the checked backend source at `dev` (`83591ac`) and the contract documents in `docs/api/`, `docs/features/`, and `docs/architecture/backend-architecture.md`.
 
