@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { apiErrorMessage } from "@/lib/api/types";
 import { createMeeting } from "@/lib/meetings/api";
+import { closeMeetingTab, openMeetingTab, reserveMeetingTab } from "@/lib/meetings/launch";
 
 export function InstantMeetingButton({
   className = "primary-button",
@@ -20,10 +21,12 @@ export function InstantMeetingButton({
 
   async function startInstantMeeting() {
     if (pending) return;
+    const meetingTab = reserveMeetingTab();
     setPending(true);
     setError("");
     const result = await createMeeting({ meetingType: "INSTANT", allowGuests: false });
     if (!result.ok) {
+      closeMeetingTab(meetingTab);
       setPending(false);
       setError(
         apiErrorMessage(
@@ -33,8 +36,11 @@ export function InstantMeetingButton({
       );
       return;
     }
-    router.push(`/meetings/${result.data.id}`);
+    if (!openMeetingTab(meetingTab, result.data.id)) {
+      setError("Your browser blocked the meeting tab. Allow pop-ups for Kestrel and try again.");
+    }
     router.refresh();
+    setPending(false);
   }
 
   return (

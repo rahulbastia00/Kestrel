@@ -10,15 +10,17 @@ const UUID_PATTERN =
 
 export default async function MeetingDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ join?: string }>;
 }) {
   const session = await loadWorkspaceSession();
   if (!session) redirect("/login");
   const membership = session.selectedMembership;
   if (!membership) return null;
   if (!isMembershipComplete(membership)) redirect("/onboarding");
-  const { id } = await params;
+  const [{ id }, query] = await Promise.all([params, searchParams]);
   if (!UUID_PATTERN.test(id)) redirect("/meetings");
 
   return (
@@ -36,6 +38,7 @@ export default async function MeetingDetailPage({
         meetingId={id}
         currentUserId={session.user.id}
         canManageAny={membership.role === "SUPER_ADMIN"}
+        autoJoin={query.join === "1"}
       />
     </>
   );

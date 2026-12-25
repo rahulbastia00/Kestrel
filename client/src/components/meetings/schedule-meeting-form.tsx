@@ -6,6 +6,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Icon } from "@/components/ui/icon";
 import { apiErrorMessage, fieldErrors } from "@/lib/api/types";
 import { createMeeting } from "@/lib/meetings/api";
+import { closeMeetingTab, openMeetingTab, reserveMeetingTab } from "@/lib/meetings/launch";
 import { defaultScheduleInputs, formatDateTime } from "@/lib/meetings/format";
 import type { CreatedMeeting } from "@/lib/meetings/types";
 import { loadAllMemberships } from "@/lib/organization/api";
@@ -90,6 +91,7 @@ export function ScheduleMeetingForm({ currentMembershipId }: { currentMembership
       return;
     }
 
+    const meetingTab = reserveMeetingTab();
     setPending(true);
     setErrors({});
     setGeneralError("");
@@ -104,6 +106,7 @@ export function ScheduleMeetingForm({ currentMembershipId }: { currentMembership
     });
     setPending(false);
     if (!result.ok) {
+      closeMeetingTab(meetingTab);
       const backendErrors = fieldErrors(result.body);
       const mapped: Record<string, string> = {};
       if (backendErrors.starts_at) mapped.starts_at = backendErrors.starts_at;
@@ -124,6 +127,9 @@ export function ScheduleMeetingForm({ currentMembershipId }: { currentMembership
             ),
       );
       return;
+    }
+    if (!openMeetingTab(meetingTab, result.data.id)) {
+      setGeneralError("Your browser blocked the meeting tab. Allow pop-ups for Kestrel to join it.");
     }
     setCreated(result.data);
     setAgenda("");
