@@ -82,7 +82,7 @@ export function breadcrumbsForPath(pathname: string): Crumb[] {
       ];
     }
     return [
-      { label: "Meetings", href: "/meetings" },
+      { label: "Meetings" },
       { label: "Meeting Details" },
     ];
   }

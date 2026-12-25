@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ManagementLoading } from "@/components/app/management-ui";
 import { LiveKitRoom } from "@/components/meetings/livekit-room";
@@ -25,10 +25,12 @@ export function MeetingDetail({
   meetingId,
   currentUserId,
   canManageAny,
+  autoJoin = false,
 }: {
   meetingId: string;
   currentUserId: number;
   canManageAny: boolean;
+  autoJoin?: boolean;
 }) {
   const [meeting, setMeeting] = useState<MeetingRecord | null>(null);
   const [loading, setLoading] = useState(true);
@@ -38,6 +40,7 @@ export function MeetingDetail({
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [roomToken, setRoomToken] = useState<RoomToken | null>(null);
   const [joining, setJoining] = useState(false);
+  const autoJoinAttempted = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -125,7 +128,7 @@ export function MeetingDetail({
     setSuccess("Meeting canceled. Room cleanup is queued on the server.");
   }
 
-  async function handleJoin() {
+  const handleJoin = useCallback(async () => {
     if (!meeting || joining) return;
     setJoining(true);
     setActionError("");
@@ -143,7 +146,54 @@ export function MeetingDetail({
       return;
     }
     setRoomToken(result.data);
-  }
+  }, [joining, meeting]);
+
+  useEffect(() => {
+    if (
+      !autoJoin ||
+      !meeting ||
+      !["READY", "ACTIVE"].includes(meeting.status) ||
+      roomToken ||
+      joining ||
+      autoJoinAttempted.current === meetingId
+    ) {
+      return;
+    }
+    autoJoinAttempted.current = meetingId;
+    const timer = setTimeout(() => void handleJoin(), 0);
+    return () => clearTimeout(timer);
+  }, [autoJoin, handleJoin, joining, meeting, meetingId, roomToken]);
+
+  const meetingStatus = meeting?.status;
+  const meetingStartsAt = meeting?.startsAt;
+  useEffect(() => {
+    if (!autoJoin || meetingStatus !== "SCHEDULED" || !meetingStartsAt) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      const result = await loadMeeting(meetingId);
+      if (!active) return;
+      if (result.ok) {
+        setMeeting(result.data);
+        if (result.data.status === "SCHEDULED") {
+          const untilProvisioningWindow = Math.min(
+            2_147_483_647,
+            Math.max(2000, new Date(result.data.startsAt).getTime() - Date.now() - 60_000),
+          );
+          timer = setTimeout(poll, untilProvisioningWindow);
+        }
+      }
+    };
+    const firstPollDelay = Math.min(
+      2_147_483_647,
+      Math.max(2000, new Date(meetingStartsAt).getTime() - Date.now() - 60_000),
+    );
+    timer = setTimeout(poll, firstPollDelay);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [autoJoin, meetingStartsAt, meetingStatus, meetingId]);
 
   async function refreshRoomAccess(): Promise<RoomToken> {
     const result = await mintMemberRoomToken(meetingId);
@@ -212,6 +262,11 @@ export function MeetingDetail({
             </p>
           </div>
           <div className="meeting-detail-actions">
+            {!roomToken && (
+              <Link className="secondary-button link-button" href="/meetings">
+                Back to meetings
+              </Link>
+            )}
             {!roomToken && (
               <button
                 className="primary-button"

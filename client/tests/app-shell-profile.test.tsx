@@ -123,7 +123,7 @@ describe("Application shell and profile refinements", () => {
     ]);
     expect(breadcrumbsForPath("/calendar")).toEqual([{ label: "Calendar" }]);
     expect(breadcrumbsForPath("/meetings/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")).toEqual([
-      { label: "Meetings", href: "/meetings" },
+      { label: "Meetings" },
       { label: "Meeting Details" },
     ]);
     expect(breadcrumbsForPath("/profile/edit")).toEqual([
@@ -233,7 +233,14 @@ describe("Application shell and profile refinements", () => {
     expect(screen.queryByText("Finish workspace setup")).not.toBeInTheDocument();
   });
 
-  it("starts an instant meeting through the real API and routes to its detail page", async () => {
+  it("starts an instant meeting and opens a fresh-token meeting tab", async () => {
+    const replace = vi.fn();
+    const close = vi.fn();
+    vi.spyOn(window, "open").mockReturnValue({
+      location: { replace },
+      close,
+      opener: null,
+    } as unknown as Window);
     const fetchMock = vi.fn(async () => ({
       ok: true,
       status: 201,
@@ -258,8 +265,11 @@ describe("Application shell and profile refinements", () => {
     render(<InstantMeetingButton />);
     fireEvent.click(screen.getByRole("button", { name: "Instant meeting" }));
     await waitFor(() =>
-      expect(push).toHaveBeenCalledWith("/meetings/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+      expect(replace).toHaveBeenCalledWith(
+        "/meetings/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa?join=1",
+      ),
     );
+    expect(push).not.toHaveBeenCalled();
     const call = fetchMock.mock.calls[0] as unknown[];
     expect(call[0]).toBe("/api/kestrel/organizations/meetings");
     expect(JSON.parse(String((call[1] as RequestInit).body))).toMatchObject({

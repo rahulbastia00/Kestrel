@@ -417,12 +417,14 @@ describe("Meetings UI flows", () => {
     fireEvent.click(screen.getByRole("button", { name: /Join meeting/ }));
     expect(await screen.findByText("Connected")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Join meeting/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Back to meetings" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Open in new tab/ })).toHaveAttribute(
       "href",
       "https://meet.livekit.io/custom?url=wss%3A%2F%2Flivekit.example&token=member-token",
     );
     fireEvent.click(screen.getByRole("button", { name: /Leave room/ }));
     expect(await screen.findByRole("button", { name: /Join meeting/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to meetings" })).toBeInTheDocument();
   });
 
   it("toggles media, reports device errors, and reconnects with fresh room access", async () => {

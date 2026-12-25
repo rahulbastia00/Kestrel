@@ -426,7 +426,7 @@ flowchart LR
 
 Adapter behavior in `server/meetings/livekit.py`:
 
-- `_list_rooms` queries `ListRooms`; `_ensure_room` checks whether the exact room exists before calling `CreateRoom` (`empty_timeout=300`, `max_participants=100`); `_delete_room` checks existence before `DeleteRoom`.
+- `_list_rooms` queries `ListRooms`; `_ensure_room` checks whether the exact room exists before calling `CreateRoom` (`empty_timeout=60`, `max_participants=100`); `_delete_room` checks existence before `DeleteRoom`.
 - Missing URL/key/secret raises `LiveKitConfigurationError`; worker records `livekit_not_configured` and fails the job without marking the meeting ready.
 - Worker retries 429/5xx/network-style errors with exponential backoff up to 8 attempts; nonretryable failures mark both job and meeting failed without logging response bodies.
 - Cancellation from `READY`/`ACTIVE` enqueues a `DELETE_ROOM` job. Canceling a pending instant/scheduled meeting marks pending create work failed and avoids room creation if the worker observes cancellation first.

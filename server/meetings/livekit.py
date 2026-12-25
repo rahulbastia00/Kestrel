@@ -43,7 +43,7 @@ async def _ensure_room(room_name):
     ) as client:
         await client.room.create_room(api.CreateRoomRequest(
             name=room_name,
-            empty_timeout=300,
+            empty_timeout=60,
             max_participants=100,
         ))
 
