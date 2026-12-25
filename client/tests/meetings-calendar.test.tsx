@@ -7,7 +7,12 @@ import { buildCalendarEvents, filterCalendarMeetings } from "@/components/meetin
 import { GuestJoinForm } from "@/components/meetings/guest-join-form";
 import { ScheduleMeetingForm } from "@/components/meetings/schedule-meeting-form";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { parseMeeting, parseMeetingPage } from "@/lib/meetings/api";
+import {
+  inviteMeetingParticipants,
+  parseMeeting,
+  parseMeetingPage,
+  rescheduleMeeting,
+} from "@/lib/meetings/api";
 import {
   formatDuration,
   meetingTitle,
@@ -214,10 +219,60 @@ describe("Meetings contracts and calendar helpers", () => {
     expect(filterCalendarMeetings([upcoming, canceled], { now, status: "upcoming" })).toEqual([upcoming]);
     expect(filterCalendarMeetings([upcoming, canceled], { now, query: "cancelled" })).toEqual([canceled]);
     expect(filterCalendarMeetings([upcoming, canceled], { now, type: "INSTANT" })).toEqual([canceled]);
-    const events = buildCalendarEvents([upcoming, canceled]);
+    const events = buildCalendarEvents([upcoming, canceled], 7, false);
     expect(events[0]?.title).toBe("○ Quarterly planning");
     expect(events[1]?.title).toBe("× Cancelled sync");
-    expect(events[1]?.extendedProps).toEqual({ status: "CANCELED" });
+    expect(events[0]?.extendedProps).toEqual({ status: "SCHEDULED", canReschedule: true });
+    expect(events[1]?.extendedProps).toEqual({ status: "CANCELED", canReschedule: false });
+  });
+
+  it("PATCHes a scheduled meeting and parses the updated backend record", async () => {
+    const updatedStart = "2099-12-25T15:00:00.000Z";
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      expect(url).toBe(`/api/kestrel/organizations/meetings/${MEETING_ID}`);
+      expect(init?.method).toBe("PATCH");
+      expect(JSON.parse(String(init?.body))).toEqual({
+        starts_at: updatedStart,
+        ends_at: "2099-12-25T16:00:00.000Z",
+      });
+      return jsonResponse(apiMeeting({ starts_at: updatedStart, ends_at: "2099-12-25T16:00:00.000Z" }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await rescheduleMeeting(
+      MEETING_ID,
+      updatedStart,
+      "2099-12-25T16:00:00.000Z",
+    );
+
+    expect(result.ok && result.data.startsAt).toBe(updatedStart);
+  });
+
+  it("POSTs participant additions and reads only newly returned guest links", async () => {
+    const guestUrl = "http://localhost:3000/meeting/guest?capability_id=cap#token=once";
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      expect(init?.method).toBe("POST");
+      expect(JSON.parse(String(init?.body))).toEqual({
+        participant_membership_ids: ["membership-id"],
+        guests: [{ name: "Guest One", email: "guest@example.com" }],
+      });
+      return jsonResponse(apiMeeting({
+        allow_guests: true,
+        guest_capabilities: [{
+          capability_id: "capability-id",
+          email: "guest@example.com",
+          guest_url: guestUrl,
+        }],
+      }), 201);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await inviteMeetingParticipants(MEETING_ID, {
+      participantMembershipIds: ["membership-id"],
+      guests: [{ name: "Guest One", email: "guest@example.com" }],
+    });
+
+    expect(result.ok && result.data.guestCapabilities[0]?.guestUrl).toBe(guestUrl);
   });
 });
 
@@ -441,9 +496,11 @@ describe("Meetings UI flows", () => {
         expiresIn={300}
         onRefreshAccess={onRefreshAccess}
         onLeave={onLeave}
+        hostIdentity="participant-host"
       />,
     );
     expect(await screen.findByText("Connected")).toBeInTheDocument();
+    expect(screen.getByText("The meeting host is not currently in the room.")).toBeInTheDocument();
     const firstRoom = livekitMock.MockRoom.instances[0];
     expect(firstRoom.localParticipant.setMicrophoneEnabled).toHaveBeenCalledWith(true);
     expect(firstRoom.localParticipant.setCameraEnabled).toHaveBeenCalledWith(true);

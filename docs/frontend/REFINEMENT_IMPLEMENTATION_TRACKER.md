@@ -18,7 +18,7 @@ Base: `dev`. Merge target: `dev` only. `main` is never updated from this work.
 
 1. `fix/sidebar-hover-shell` — hover-expand only while unpinned, unhover always collapses, remove Box 1 workspace switcher, add Workspace Settings destination, fix pinned sidebar overlap over header/breadcrumb, align toolbar controls with Boxes 3–9.
 2. `feat/auth-profile-otp-email` — password visibility toggles, consolidated profile/settings navigation, Django OTP email-change request/verify with session invalidation, Next.js proxy wiring.
-3. Developer-provider connection controls and backend routes were removed on `feat/remove-composio`; login/authentication behavior was left unchanged.
+3. Developer-provider connection controls and backend routes were removed on `feat/remove-composio`; merged to `dev`; login/authentication behavior was left unchanged.
 4. `feat/invites-multigroup-actions` — mandatory multi-group invite assignment and `group_ids`, resend/revoke row actions, Resend outbox preservation, delivery failure telemetry. **Completed and merged into `dev`; copy link omitted because raw tokens are never exposed.**
 5. `feat/livekit-embedded-media` — poll meeting detail while provisioning, embedded LiveKit media client for member/guest views, external join option, lifecycle checks. **Completed and merged into `dev`.**
 
@@ -41,7 +41,7 @@ Base: `dev`. Merge target: `dev` only. `main` is never updated from this work.
 ### Slice 3 — retired provider connection controls
 
 - **Removal scope:** removed provider connection UI from onboarding and workspace settings, deleted frontend proxy allowlists and client data helpers, removed backend API/service/model code and tests, and added a schema cleanup migration. Login/authentication source is unchanged.
-- **Verification:** pending on `feat/remove-composio`; prior connection-flow checks are historical and do not describe current behavior.
+- **Verification:** client lint/typecheck, 63 Vitest tests, build; Django check, migration check, 63 tests, and `git diff --check` passed. Commit `65ed9dd` is merged to `dev`.
 
 ### Slice 2 — `feat/auth-profile-otp-email`
 
@@ -59,6 +59,13 @@ Base: `dev`. Merge target: `dev` only. `main` is never updated from this work.
 
 ## 2026-12-25 follow-up: meeting launch tab
 
-- Branch `fix/meeting-new-tab-launch`: instant and scheduled meeting create actions reserve a browser tab during the submit gesture, then route it to `/meetings/{id}?join=1`; failed creation closes the reservation. The main tab remains in Kestrel and refreshes after an instant meeting is created.
+- Branch `fix/meeting-new-tab-launch`, merged to `dev` in `abeb182`: instant and scheduled meeting create actions reserve a browser tab during the submit gesture, then route it to `/meetings/{id}?join=1`; failed creation closes the reservation. The main tab remains in Kestrel and refreshes after an instant meeting is created.
 - The meeting page requests a fresh room token when the room reaches `READY`/`ACTIVE`. Scheduled launch tabs wait until one minute before the start, poll until provisioning begins, and rely on the existing provisioning poll for readiness.
-- Checks: client lint, typecheck, 69 Vitest tests, and production build passed. The component test now checks new-tab routing. Chrome DevTools MCP could not start because the environment has no X server; live browser verification remains pending, so this branch is not merged to `dev`.
+- Checks: client lint, typecheck, 69 Vitest tests, and production build passed. The component test checks new-tab routing. The authenticated browser check was not part of this merged fix.
+
+## 2026-12-25 follow-up: reschedule and in-room invitations
+
+- Branch `feat/meeting-reschedule-invites` is based on `dev` at `abeb182`; it is not yet merged. Django `PATCH /api/organizations/meetings/{id}` allows the creator or a super-admin to move a future scheduled meeting only while its room-create job is pending, and updates the job/audit record transactionally. FullCalendar drag/resize calls the API and reverts failed moves.
+- `POST /api/organizations/meetings/{id}` adds active organization members and guests to a ready/active meeting. It requires the creator or a super-admin, snapshots participants transactionally, queues email through the existing encrypted Resend outbox, and returns newly created guest links only once. Meeting reads do not expose the raw links. Connected rooms show a host-absence warning and provide an invite modal.
+- Checks: client lint, typecheck, 65 Vitest tests, and production build passed; Django check, migration check, and 67 tests passed; `git diff --check` passed. Authenticated Chrome verification is blocked because the available session redirects protected paths to `/login`; no real Resend delivery was attempted without an authorized recipient.
+- Skills used in this slice: `ponytail`, `tdd`, and `principle-prove-it-works`. Other loaded skills were not treated as evidence of completed browser verification or as blanket review sign-off.

@@ -3683,6 +3683,60 @@ select:focus-visible,
   margin-top: 22px;
 }
 
+.meeting-invite-dialog {
+  z-index: 1;
+  width: min(100%, 560px);
+  max-height: min(88vh, 760px);
+  overflow-y: auto;
+}
+
+.meeting-invite-members,
+.meeting-invite-guest {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+}
+
+.meeting-invite-members legend,
+.meeting-invite-guest legend {
+  padding: 0 5px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.meeting-invite-guest label,
+.guest-link-result label {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.guest-link-result {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--blue-soft);
+}
+
+.guest-link-result input {
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.room-host-warning {
+  color: var(--error) !important;
+}
+
 .meeting-detail-head {
   display: grid;
   gap: 14px;

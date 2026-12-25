@@ -8,8 +8,10 @@ from django.utils import timezone
 
 from accounts.models import User
 from accounts.services import access_token_for
+from core.models import AuditLog
 from meetings.jobs import process_next_room_job, reconcile_rooms
 from meetings.models import Meeting, MeetingGuestCapability, MeetingParticipantSnapshot, RoomLifecycleJob
+from notifications.models import EmailDelivery
 from organizations.models import Membership, Organization
 
 
@@ -229,6 +231,142 @@ class MeetingRouteBehaviorTests(TestCase):
             content_type="application/json", **self.auth,
         )
         self.assertEqual(denied.status_code, 400)
+
+    def test_creator_can_reschedule_future_meeting_and_audit_the_change(self):
+        starts_at = timezone.now() + timedelta(hours=2)
+        meeting = Meeting.objects.create(
+            organization=self.organization, created_by=self.user,
+            meeting_type=Meeting.Type.SCHEDULED, status=Meeting.Status.SCHEDULED,
+            starts_at=starts_at, ends_at=starts_at + timedelta(hours=1),
+        )
+        job = RoomLifecycleJob.objects.create(
+            organization=self.organization, meeting=meeting,
+            action=RoomLifecycleJob.Action.CREATE_ROOM,
+            idempotency_key=f"meeting:{meeting.pk}:create-room", available_at=starts_at,
+        )
+        next_start = starts_at + timedelta(days=1)
+        response = self.client.patch(
+            f"/api/organizations/meetings/{meeting.pk}",
+            {"starts_at": next_start.isoformat(), "ends_at": (next_start + timedelta(minutes=45)).isoformat()},
+            content_type="application/json", **self.auth,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        meeting.refresh_from_db()
+        self.assertEqual(meeting.starts_at, next_start)
+        self.assertEqual(meeting.ends_at, next_start + timedelta(minutes=45))
+        job.refresh_from_db()
+        self.assertEqual(job.available_at, next_start)
+        self.assertTrue(AuditLog.objects.filter(
+            org=self.organization, actor=self.user, action="meeting.rescheduled",
+            target_id=str(meeting.pk),
+        ).exists())
+
+    def test_reschedule_rejects_invalid_window_and_started_meetings(self):
+        starts_at = timezone.now() + timedelta(hours=2)
+        meeting = Meeting.objects.create(
+            organization=self.organization, created_by=self.user,
+            meeting_type=Meeting.Type.SCHEDULED, status=Meeting.Status.SCHEDULED,
+            starts_at=starts_at, ends_at=starts_at + timedelta(hours=1),
+        )
+        invalid = self.client.patch(
+            f"/api/organizations/meetings/{meeting.pk}",
+            {"starts_at": (starts_at + timedelta(hours=1)).isoformat(),
+             "ends_at": (starts_at + timedelta(minutes=30)).isoformat()},
+            content_type="application/json", **self.auth,
+        )
+        self.assertEqual(invalid.status_code, 400)
+
+        meeting.status = Meeting.Status.ACTIVE
+        meeting.save(update_fields=["status"])
+        active = self.client.patch(
+            f"/api/organizations/meetings/{meeting.pk}",
+            {"starts_at": (starts_at + timedelta(days=1)).isoformat(),
+             "ends_at": (starts_at + timedelta(days=1, hours=1)).isoformat()},
+            content_type="application/json", **self.auth,
+        )
+        self.assertEqual(active.status_code, 409)
+
+    def test_active_meeting_invites_members_and_returns_guest_link_once(self):
+        starts_at = timezone.now() - timedelta(minutes=5)
+        meeting = Meeting.objects.create(
+            organization=self.organization,
+            created_by=self.user,
+            meeting_type=Meeting.Type.INSTANT,
+            status=Meeting.Status.ACTIVE,
+            allow_guests=True,
+            starts_at=starts_at,
+            ends_at=starts_at + timedelta(hours=1),
+        )
+        member = User.objects.create_user(email="invitee@example.com", is_active=True)
+        member_membership = Membership.objects.create(
+            organization=self.organization, user=member, role=Membership.Role.MEMBER,
+        )
+        response = self.client.post(
+            f"/api/organizations/meetings/{meeting.pk}",
+            {
+                "participant_membership_ids": [str(member_membership.pk)],
+                "guests": [{"name": "Guest One", "email": "guest@example.com"}],
+            },
+            content_type="application/json",
+            **self.auth,
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(
+            {item["email"] for item in response.json()["participants"]},
+            {"invitee@example.com", "guest@example.com"},
+        )
+        guest_link = response.json()["guest_capabilities"][0]["guest_url"]
+        self.assertIn("#token=", guest_link)
+        self.assertNotIn("token_hash", str(response.json()))
+        self.assertEqual(
+            EmailDelivery.objects.for_organization(self.organization.pk).filter(
+                recipient__in=["invitee@example.com", "guest@example.com"],
+            ).count(),
+            2,
+        )
+        read_response = self.client.get(f"/api/organizations/meetings/{meeting.pk}", **self.auth)
+        self.assertEqual(read_response.status_code, 200)
+        self.assertNotIn(guest_link, str(read_response.json()))
+        self.assertNotIn("guest_capabilities", read_response.json())
+
+    def test_in_room_invite_rejects_non_host_and_disabled_guest(self):
+        starts_at = timezone.now() - timedelta(minutes=5)
+        meeting = Meeting.objects.create(
+            organization=self.organization,
+            created_by=self.user,
+            meeting_type=Meeting.Type.INSTANT,
+            status=Meeting.Status.ACTIVE,
+            starts_at=starts_at,
+            ends_at=starts_at + timedelta(hours=1),
+        )
+        member = User.objects.create_user(email="member@example.com", is_active=True)
+        member.email_verified_at = timezone.now()
+        member.save(update_fields=["email_verified_at"])
+        Membership.objects.create(
+            organization=self.organization, user=member, role=Membership.Role.MEMBER,
+        )
+        member_auth = {
+            "HTTP_AUTHORIZATION": f"Bearer {access_token_for(member)}",
+            "HTTP_X_ORGANIZATION_ID": str(self.organization.pk),
+        }
+        denied = self.client.post(
+            f"/api/organizations/meetings/{meeting.pk}",
+            {"guests": [{"name": "Guest", "email": "guest@example.com"}]},
+            content_type="application/json",
+            **member_auth,
+        )
+        self.assertEqual(denied.status_code, 403)
+
+        membership = Membership.objects.get(organization=self.organization, user=member)
+        denied_as_member = self.client.post(
+            f"/api/organizations/meetings/{meeting.pk}",
+            {"participant_membership_ids": [str(membership.pk)]},
+            content_type="application/json",
+            **member_auth,
+        )
+        self.assertEqual(denied_as_member.status_code, 403)
 
     def test_canceling_pending_instant_meeting_stops_room_creation(self):
         created = self.client.post(

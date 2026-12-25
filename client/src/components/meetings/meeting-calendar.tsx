@@ -4,20 +4,27 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
-import type { EventClickArg, EventInput } from "@fullcalendar/core";
+import type {
+  EventClickArg,
+  EventDropArg,
+  EventInput,
+} from "@fullcalendar/core";
 import dayGridPlugin from "@fullcalendar/daygrid";
+import interactionPlugin, { type EventResizeDoneArg } from "@fullcalendar/interaction";
 import multiMonthPlugin from "@fullcalendar/multimonth";
 import timeGridPlugin from "@fullcalendar/timegrid";
 
 import { ManagementEmpty, ManagementError, ManagementLoading } from "@/components/app/management-ui";
 import { MeetingStatusBadge } from "@/components/meetings/meeting-status";
 import { Icon } from "@/components/ui/icon";
+import { apiErrorMessage } from "@/lib/api/types";
 import {
   formatDateTime,
   formatDuration,
   meetingStatusMeta,
   meetingTitle,
 } from "@/lib/meetings/format";
+import { rescheduleMeeting } from "@/lib/meetings/api";
 import {
   MEETING_STATUS_META,
   type MeetingRecord,
@@ -79,7 +86,11 @@ export function filterCalendarMeetings(
   });
 }
 
-export function buildCalendarEvents(meetings: MeetingRecord[]): EventInput[] {
+export function buildCalendarEvents(
+  meetings: MeetingRecord[],
+  currentUserId: number,
+  canManageAny: boolean,
+): EventInput[] {
   return meetings.map((meeting) => {
     const meta = meetingStatusMeta(meeting.status);
     const colors = TONE_COLORS[meta.tone] ?? TONE_COLORS.neutral;
@@ -92,18 +103,30 @@ export function buildCalendarEvents(meetings: MeetingRecord[]): EventInput[] {
       borderColor: colors.border,
       textColor: colors.text,
       classNames: [`meeting-event`, `meeting-event--${meeting.status.toLowerCase()}`],
-      extendedProps: { status: meeting.status },
+      extendedProps: {
+        status: meeting.status,
+        canReschedule: meeting.status === "SCHEDULED" &&
+          (meeting.createdById === currentUserId || canManageAny),
+      },
     };
   });
 }
 
-export function MeetingCalendar() {
+export function MeetingCalendar({
+  currentUserId,
+  canManageAny,
+}: {
+  currentUserId: number;
+  canManageAny: boolean;
+}) {
   const meetingsState = useAllMeetings("We couldn't load the meeting calendar.");
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<CalendarStatusFilter>("all");
   const [typeFilter, setTypeFilter] = useState<CalendarTypeFilter>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [rangeLabel, setRangeLabel] = useState("");
+  const [rescheduleError, setRescheduleError] = useState("");
+  const [rescheduling, setRescheduling] = useState(false);
 
   const filtered = useMemo(
     () =>
@@ -120,10 +143,34 @@ export function MeetingCalendar() {
     [meetingsState.data, selectedId],
   );
 
-  const events = useMemo<EventInput[]>(() => buildCalendarEvents(filtered), [filtered]);
+  const events = useMemo<EventInput[]>(
+    () => buildCalendarEvents(filtered, currentUserId, canManageAny),
+    [filtered, currentUserId, canManageAny],
+  );
 
   function handleEventClick(arg: EventClickArg) {
     setSelectedId(arg.event.id);
+  }
+
+  async function handleReschedule(arg: EventDropArg | EventResizeDoneArg) {
+    if (!arg.event.start || !arg.event.end) {
+      arg.revert();
+      return;
+    }
+    setRescheduling(true);
+    setRescheduleError("");
+    const result = await rescheduleMeeting(
+      arg.event.id,
+      arg.event.start.toISOString(),
+      arg.event.end.toISOString(),
+    );
+    setRescheduling(false);
+    if (!result.ok) {
+      arg.revert();
+      setRescheduleError(apiErrorMessage(result.body, "We couldn't reschedule this meeting."));
+      return;
+    }
+    meetingsState.reload();
   }
 
   return (
@@ -193,9 +240,10 @@ export function MeetingCalendar() {
           </div>
         </div>
         <p className="form-context-note">
-          Drag-and-drop rescheduling is disabled because the backend does not provide a meeting
-          update endpoint. Select an event to view its details.
+          Drag scheduled meetings to change their time. Only the creator or a workspace admin can
+          reschedule them.
         </p>
+        {rescheduleError && <p className="form-error" role="alert">{rescheduleError}</p>}
       </section>
 
       {meetingsState.loading && (
@@ -239,8 +287,13 @@ export function MeetingCalendar() {
               }}
               datesSet={(arg) => setRangeLabel(arg.view.title)}
               dayMaxEvents={3}
-              editable={false}
+              editable
+              eventAllow={(_, event) =>
+                !rescheduling && event?.extendedProps.canReschedule === true
+              }
               eventClick={handleEventClick}
+              eventDrop={(arg) => void handleReschedule(arg)}
+              eventResize={(arg) => void handleReschedule(arg)}
               eventDisplay="block"
               events={events}
               headerToolbar={{
@@ -251,7 +304,7 @@ export function MeetingCalendar() {
               height="auto"
               initialView="dayGridMonth"
               nowIndicator
-              plugins={[dayGridPlugin, timeGridPlugin, multiMonthPlugin]}
+              plugins={[dayGridPlugin, interactionPlugin, timeGridPlugin, multiMonthPlugin]}
               selectable={false}
             />
           </section>

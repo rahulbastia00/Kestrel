@@ -22,7 +22,10 @@ export default async function CalendarPage() {
           </p>
         </div>
       </header>
-      <MeetingCalendar />
+      <MeetingCalendar
+        currentUserId={session.user.id}
+        canManageAny={membership.role === "SUPER_ADMIN"}
+      />
     </>
   );
 }

@@ -1,4 +1,5 @@
 import secrets
+from html import escape
 from datetime import timedelta
 
 from django.conf import settings
@@ -12,6 +13,7 @@ from core.models import AuditLog
 from meetings.models import (
     Meeting, MeetingGuestCapability, MeetingParticipantSnapshot, RoomLifecycleJob,
 )
+from notifications.outbox import enqueue_email
 from organizations.models import Membership, Organization, OnboardingProfile
 
 
@@ -116,6 +118,123 @@ def create_meeting(request, *, values):
         target_id=str(meeting.pk),
         request_id=getattr(request, "correlation_id", None),
     )
+    return meeting, guest_links
+
+
+@transaction.atomic
+def invite_meeting_participants(request, *, meeting, values):
+    organization = Organization.objects.select_for_update().get(pk=request.organization_id)
+    meeting = Meeting.objects.for_organization(organization.pk).select_for_update().get(pk=meeting.pk)
+    membership = Membership.objects.for_organization(organization.pk).select_for_update().filter(
+        user_id=request.user.pk, status=Membership.Status.ACTIVE,
+    ).first()
+    if membership is None or (
+        meeting.created_by_id != request.user.pk and membership.role != Membership.Role.SUPER_ADMIN
+    ):
+        raise PermissionDenied()
+    if meeting.status not in {Meeting.Status.READY, Meeting.Status.ACTIVE}:
+        raise ValidationError({"meeting": "Participants can only be invited to a ready or active meeting."})
+
+    membership_ids = set(values["participant_membership_ids"])
+    memberships = list(
+        Membership.objects.for_organization(organization.pk).select_for_update()
+        .select_related("user").filter(pk__in=membership_ids, status=Membership.Status.ACTIVE)
+        .order_by("pk")
+    )
+    if {item.pk for item in memberships} != membership_ids:
+        raise ValidationError({"participant_membership_ids": "Participants must be active organization members."})
+
+    existing_emails = set(
+        email.lower()
+        for email in MeetingParticipantSnapshot.objects.for_organization(organization.pk)
+        .filter(meeting=meeting).values_list("email", flat=True)
+    )
+    snapshots = []
+    for item in memberships:
+        if item.user.email.lower() in existing_emails:
+            continue
+        profile = OnboardingProfile.objects.for_organization(organization.pk).filter(user_id=item.user_id).first()
+        snapshots.append(MeetingParticipantSnapshot(
+            organization=organization,
+            meeting=meeting,
+            user=item.user,
+            name=profile.name if profile and profile.name else item.user.email.split("@", 1)[0],
+            email=item.user.email,
+        ))
+        existing_emails.add(item.user.email.lower())
+
+    guest_links = []
+    for guest in values["guests"]:
+        email = guest["email"].lower()
+        if email in existing_emails:
+            raise ValidationError({"guests": "A participant with this email is already invited."})
+        token = secrets.token_urlsafe(32)
+        capability = MeetingGuestCapability.objects.create(
+            organization=organization,
+            meeting=meeting,
+            name=guest["name"],
+            email=email,
+            token_hash=make_password(token),
+            expires_at=meeting.ends_at + timedelta(hours=2),
+        )
+        snapshots.append(MeetingParticipantSnapshot(
+            organization=organization,
+            meeting=meeting,
+            guest_capability=capability,
+            name=capability.name,
+            email=capability.email,
+        ))
+        guest_links.append({
+            "capability_id": str(capability.pk),
+            "email": capability.email,
+            "guest_url": (
+                f"{settings.APP_BASE_URL}/meeting/guest?organization_id={organization.pk}"
+                f"&capability_id={capability.pk}#token={token}"
+            ),
+        })
+        existing_emails.add(email)
+
+    if len(existing_emails) > 100:
+        raise ValidationError("A meeting cannot exceed 100 participants.")
+    MeetingParticipantSnapshot.objects.bulk_create(snapshots)
+    for snapshot in snapshots:
+        if snapshot.user_id:
+            join_url = f"{settings.APP_BASE_URL}/meetings/{meeting.pk}"
+            enqueue_email(
+                idempotency_key=f"meeting:{meeting.pk}:participant:{snapshot.pk}:invite",
+                recipient=snapshot.email,
+                subject=f"You've been invited to {meeting.agenda or 'a Kestrel meeting'}",
+                html=(
+                    f"<p>You have been invited to a Kestrel meeting.</p>"
+                    f'<p><a href="{escape(join_url, quote=True)}">Open meeting details</a></p>'
+                ),
+                organization=organization,
+                request_id=getattr(request, "correlation_id", None),
+            )
+        else:
+            guest_url = next(
+                link["guest_url"] for link in guest_links if link["email"] == snapshot.email
+            )
+            enqueue_email(
+                idempotency_key=f"meeting:{meeting.pk}:guest:{snapshot.guest_capability_id}:invite",
+                recipient=snapshot.email,
+                subject=f"You've been invited to {meeting.agenda or 'a Kestrel meeting'}",
+                html=(
+                    f"<p>You have been invited to a Kestrel meeting.</p>"
+                    f'<p><a href="{escape(guest_url, quote=True)}">Join the meeting</a></p>'
+                ),
+                organization=organization,
+                request_id=getattr(request, "correlation_id", None),
+            )
+    AuditLog.objects.create(
+        actor=request.user,
+        org=organization,
+        action="meeting.participants_invited",
+        target_type="Meeting",
+        target_id=str(meeting.pk),
+        request_id=getattr(request, "correlation_id", None),
+    )
+    meeting.refresh_from_db()
     return meeting, guest_links
 
 

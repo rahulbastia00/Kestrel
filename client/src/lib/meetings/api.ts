@@ -3,6 +3,7 @@ import { isRecord, type ApiResult } from "@/lib/api/types";
 import type {
   CreateMeetingInput,
   CreatedMeeting,
+  InviteMeetingInput,
   MeetingParticipant,
   MeetingRecord,
   MeetingStatus,
@@ -208,6 +209,39 @@ export async function cancelMeeting(meetingId: string): Promise<ApiResult<Meetin
   );
   if (!result.ok) return result;
   const parsed = parseMeeting(result.data);
+  return parsed ? { ok: true, status: result.status, data: parsed } : unreadable();
+}
+
+export async function rescheduleMeeting(
+  meetingId: string,
+  startsAt: string,
+  endsAt: string,
+): Promise<ApiResult<MeetingRecord>> {
+  const result = await apiRequest<unknown>(
+    `organizations/meetings/${encodeURIComponent(meetingId)}`,
+    { method: "PATCH", body: { starts_at: startsAt, ends_at: endsAt } },
+  );
+  if (!result.ok) return result;
+  const parsed = parseMeeting(result.data);
+  return parsed ? { ok: true, status: result.status, data: parsed } : unreadable();
+}
+
+export async function inviteMeetingParticipants(
+  meetingId: string,
+  input: InviteMeetingInput,
+): Promise<ApiResult<CreatedMeeting>> {
+  const result = await apiRequest<unknown>(
+    `organizations/meetings/${encodeURIComponent(meetingId)}`,
+    {
+      method: "POST",
+      body: {
+        participant_membership_ids: input.participantMembershipIds,
+        guests: input.guests,
+      },
+    },
+  );
+  if (!result.ok) return result;
+  const parsed = parseCreatedMeeting(result.data);
   return parsed ? { ok: true, status: result.status, data: parsed } : unreadable();
 }
 

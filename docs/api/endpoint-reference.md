@@ -20,7 +20,9 @@ Paths below are relative to `/api`. Methods and authorization were verified in D
 | PATCH | `/organizations/memberships/{membership_id}/role` | Super-admin | Change a tenant membership role, subject to retaining an active super-admin. |
 | POST | `/invites/accept` | Bearer | Accept a valid invitation for the authenticated user's email. |
 | GET, POST | `/organizations/meetings` | Bearer and active organization membership | List paginated meetings or create a meeting and participant snapshots. |
-| GET | `/organizations/meetings/{meeting_id}` | Bearer and active organization membership | Read a tenant meeting. |
+| GET | `/organizations/meetings/{meeting_id}` | Bearer and active organization membership | Read tenant meeting details and participant snapshots; never returns guest capability tokens or links. |
+| POST | `/organizations/meetings/{meeting_id}` | Bearer; creator or super-admin | Add active organization members and/or guests to a ready or active meeting; queue invite emails and return new guest links once. |
+| PATCH | `/organizations/meetings/{meeting_id}` | Bearer; creator or super-admin | Reschedule a future scheduled meeting while its room-create job is pending. |
 | POST | `/organizations/meetings/{meeting_id}/cancel` | Bearer; creator or super-admin | Cancel an eligible meeting. |
 | POST | `/organizations/meetings/{meeting_id}/room-token` | Bearer and active organization membership | Mint a short-lived member room token for an eligible participant; used by the embedded LiveKit client and external new-tab option. |
 | POST | `/meetings/guest-room-token` | Public capability flow | Validate guest capability and mint a short-lived guest room token; used by the embedded guest LiveKit client and external new-tab option. |

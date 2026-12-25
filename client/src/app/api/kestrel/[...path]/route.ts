@@ -17,7 +17,7 @@ const allowedRoutes: Array<{ pattern: RegExp; methods: Method[] }> = [
   { pattern: new RegExp(`^organizations\\/memberships\\/${UUID}\\/role$`, "i"), methods: ["PATCH"] },
   { pattern: /^invites\/accept$/, methods: ["POST"] },
   { pattern: /^organizations\/meetings$/, methods: ["GET", "POST"] },
-  { pattern: new RegExp(`^organizations\\/meetings\\/${UUID}$`, "i"), methods: ["GET"] },
+  { pattern: new RegExp(`^organizations\\/meetings\\/${UUID}$`, "i"), methods: ["GET", "POST", "PATCH"] },
   { pattern: new RegExp(`^organizations\\/meetings\\/${UUID}\\/cancel$`, "i"), methods: ["POST"] },
   { pattern: new RegExp(`^organizations\\/meetings\\/${UUID}\\/room-token$`, "i"), methods: ["POST"] },
   { pattern: /^meetings\/guest-room-token$/, methods: ["POST"] },

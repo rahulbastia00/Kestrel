@@ -12,9 +12,10 @@ import {
 } from "livekit-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { MeetingInviteDialog } from "@/components/meetings/meeting-invite-dialog";
 import { Icon } from "@/components/ui/icon";
 import { externalRoomUrl } from "@/lib/meetings/livekit";
-import type { RoomToken } from "@/lib/meetings/types";
+import type { MeetingParticipant, RoomToken } from "@/lib/meetings/types";
 
 type ConnectionPhase = "connecting" | "connected" | "reconnecting" | "disconnected";
 type BusyAction = "mic" | "camera" | "screen" | "refresh" | null;
@@ -150,12 +151,24 @@ export function LiveKitRoom({
   expiresIn,
   onRefreshAccess,
   onLeave,
+  meetingId = "",
+  meetingParticipants = [],
+  allowGuests = false,
+  canInvite = false,
+  hostIdentity = null,
+  onInvited = () => {},
 }: {
   serverUrl: string;
   token: string;
   expiresIn: number;
   onRefreshAccess: () => Promise<RoomToken>;
   onLeave?: () => void;
+  meetingId?: string;
+  meetingParticipants?: MeetingParticipant[];
+  allowGuests?: boolean;
+  canInvite?: boolean;
+  hostIdentity?: string | null;
+  onInvited?: (participants: MeetingParticipant[]) => void;
 }) {
   const roomRef = useRef<Room | null>(null);
   const attemptRef = useRef(0);
@@ -170,17 +183,24 @@ export function LiveKitRoom({
   const [activeAccess, setActiveAccess] = useState({ url: serverUrl, token });
   const [expiresAt, setExpiresAt] = useState(() => Date.now() + expiresIn * 1000);
   const [remainingSeconds, setRemainingSeconds] = useState(expiresIn);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [hostPresent, setHostPresent] = useState(true);
 
   const syncRoomState = useCallback((room: Room) => {
     if (roomRef.current !== room) return;
     setTiles(buildTiles(room));
     setParticipantCount(1 + room.remoteParticipants.size);
+    setHostPresent(
+      !hostIdentity ||
+        room.localParticipant.identity === hostIdentity ||
+        [...room.remoteParticipants.values()].some((participant) => participant.identity === hostIdentity),
+    );
     setControls({
       mic: room.localParticipant.isMicrophoneEnabled,
       camera: room.localParticipant.isCameraEnabled,
       screen: room.localParticipant.isScreenShareEnabled,
     });
-  }, []);
+  }, [hostIdentity]);
 
   const connectWith = useCallback(
     async (access: RoomToken) => {
@@ -463,8 +483,19 @@ export function LiveKitRoom({
           <p>
             {participantCount} {participantCount === 1 ? "participant" : "participants"} connected
           </p>
+          {!hostPresent && (
+            <p className="room-host-warning" role="status">
+              The meeting host is not currently in the room.
+            </p>
+          )}
         </div>
         <div className="livekit-room-header-actions">
+          {canInvite && (
+            <button className="secondary-button" type="button" onClick={() => setInviteOpen(true)}>
+              <Icon name="users" size={16} />
+              Invite participants
+            </button>
+          )}
           {externalUrl && (
             <a
               className="secondary-button link-button"
@@ -607,6 +638,15 @@ export function LiveKitRoom({
           Room access expires in {formatRemaining(remainingSeconds)}. Reconnect requests a fresh
           token.
         </p>
+      )}
+      {inviteOpen && (
+        <MeetingInviteDialog
+          meetingId={meetingId}
+          allowGuests={allowGuests}
+          participants={meetingParticipants}
+          onClose={() => setInviteOpen(false)}
+          onInvited={onInvited}
+        />
       )}
     </section>
   );

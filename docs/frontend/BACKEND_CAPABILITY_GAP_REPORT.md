@@ -1,6 +1,6 @@
 # Backend capability gap report
 
-Date: 2026-12-25. Status: **approved refinement deltas are being implemented incrementally; see [REFINEMENT_IMPLEMENTATION_TRACKER.md](REFINEMENT_IMPLEMENTATION_TRACKER.md). Remaining gaps below still require approval.**
+Date: 2026-12-25. Status: **verified feature work is being completed on `feat/meeting-reschedule-invites`; merge remains gated on authenticated browser verification. See [REFINEMENT_IMPLEMENTATION_TRACKER.md](REFINEMENT_IMPLEMENTATION_TRACKER.md).**
 
 This report is the required ten-part review of backend capabilities requested by the frontend refinement brief that are not present in the current backend contracts. No backend model, migration, route, serializer, permission, or authentication-provider change has been made for these items. Frontend work that can use existing backend contracts proceeds independently on separate feature branches.
 
@@ -16,8 +16,8 @@ The report is based on the checked backend source at `dev` (`83591ac`) and the c
 | Member removal/suspension | Suspend/remove organization members and inspect member details | Membership list and role update only; no membership detail, status update, or delete route | Missing membership detail and lifecycle endpoints |
 | Invitation resend/revoke and multi-group assignment | Resend or revoke pending invites and assign several groups | Implemented in `feat/invites-multigroup-actions`: invitations require non-empty `group_ids` (legacy `group_id` accepted), M2M groups join table, `POST /organizations/invites/{id}/resend`, `POST /organizations/invites/{id}/revoke`, delivery error telemetry. Copy link is intentionally omitted because raw tokens are never returned. | Implemented; real external inbox delivery/bounce telemetry remains operational verification |
 | Global login email change with OTP | Signed-in user changes login email after OTP verification | Implemented in `feat/auth-profile-otp-email`: purpose-scoped `EmailOTP` (`SIGNUP`/`CHANGE_EMAIL`) with pending email, `POST /api/auth/change-email/request` and `/verify`, `User.token_version` invalidation, audit events, and Next.js proxy wiring | Implemented; remaining security review is limited to production rate-limit/telemetry operations |
-| Meeting update/reschedule/delete | Edit or drag meetings in calendar | Meeting create/detail/list/cancel and room token only; no PATCH/DELETE route. Meeting creation opens a dedicated detail tab and auto-mints a fresh member token once the room is ready. | Missing mutation endpoints and lifecycle-job/audit handling; calendar drag/drop remains disabled |
-| Post-creation participant management | Add/remove meeting participants or guests after creation | Participant snapshots and guest capabilities are created once at meeting creation | Missing snapshot amendment routes and invariants |
+| Meeting update/reschedule/delete | Edit or drag meetings in calendar | PATCH reschedules future scheduled meetings while room creation remains pending; no DELETE route | Reschedule implemented; delete remains unsupported |
+| Post-creation participant management | Add/remove meeting participants or guests after creation | Creator/super-admin can add members and guests to a ready/active meeting; removal is not supported | Add flow implemented; safe removal/revocation remains absent |
 | Meeting guest capability listing | Show/resend/revoke guest links after creation | `guest_capabilities` returned only in create response; raw tokens are hashed at rest | Missing safe listing/rotation/revocation contract |
 | Embedded LiveKit meeting media | Join member/guest meetings with camera, microphone, screen share, participants, and an external new-tab option | Implemented in `feat/livekit-embedded-media`: `livekit-client@2.26.3` embedded room for member and guest views, 2s provisioning polling, display-name JWT claim, fresh-token reconnect, explicit external URL | Implemented; external hosted room remains available as fallback, and hardware media depends on browser permissions/devices |
 | Notifications | Notification center / unread state | No notification model or endpoint | Missing persistence and delivery model |
@@ -33,8 +33,9 @@ Without approval, the frontend must either omit or clearly disable unsupported a
 - Members cannot be suspended or removed; member details can only show existing list fields and role updates.
 - Invitations require at least one group, support multiple assigned groups, and expose Resend and Revoke row actions with delivery status/failure-code telemetry. Copy link remains intentionally absent because raw invite tokens are never returned by list/detail APIs; the UI resends a fresh emailed link instead.
 - Global login email change is implemented via verified OTP, session invalidation, and shared profile/account settings navigation.
-- Meetings cannot be rescheduled, edited, or deleted; calendar drag/drop must remain disabled. Meeting creation opens a dedicated detail tab using a fresh room-token request on load; instant meetings auto-join when ready, and scheduled meetings wait for the provisioning window. Meeting details support cancel, server-validated room-token minting, provisioning polling, and an embedded LiveKit media room for eligible members and guests. The detail back action is hidden while connected and its breadcrumb is non-interactive; a 60-second empty-room timeout is configured. Host-absence warning is not yet implemented.
-- Guest links cannot be recovered after creation; they can only be shown once in the create response if the frontend surfaces them safely.
+- Only future scheduled meetings whose room-create job remains pending can be rescheduled; calendar drag/resize reverts on API failure. Meeting deletion remains unsupported. Meeting detail retains creator/super-admin cancellation, server-validated room-token minting, provisioning polling, and embedded LiveKit media.
+- In-room creator/super-admin invites add active organization members or guests to ready/active meetings. Member and guest mail is queued through the encrypted Resend outbox. New guest links are returned once and later reads never expose them. Participant removal and guest-capability revocation/rotation remain unsupported.
+- A host-absence warning is implemented from the creator snapshot identity observed in the LiveKit room. It is informational; billing and room teardown remain unchanged.
 - Notification UI and server analytics cannot be implemented.
 
 ## 3. Proposed backend contracts (minimum viable, no unrelated scope)
@@ -47,9 +48,9 @@ All routes remain tenant-scoped, require the existing signed bearer authenticati
 4. `GET /api/organizations/memberships/{membership_id}` returning membership and safe profile fields; `PATCH .../{id}/status` with `ACTIVE|SUSPENDED`; removal only if referential/audit constraints define soft-delete semantics; last-super-admin protection retained.
 5. Invitation resend/revoke and multi-group assignment (implemented): `POST /api/organizations/invites/{invite_id}/resend` rotates token/hash, resets expiry, increments `resend_count`, and requeues delivery; `POST /api/organizations/invites/{invite_id}/revoke` idempotently marks `REVOKED`, cancels pending outbox rows, and blocks acceptance; `group_ids` is mandatory on create with legacy `group_id` compatibility.
 6. Email change (implemented): `POST /api/auth/change-email/request` with `new_email` issues a purpose-scoped OTP with request limits, then authenticated `POST /api/auth/change-email/verify` with `code` updates email/verified timestamp, increments `User.token_version` to invalidate signed tokens, clears browser session cookies in the Next.js proxy, and preserves the same `User` primary key, memberships, roles, groups, ownership, snapshots, and audit references.
-7. `PATCH/DELETE /api/organizations/meetings/{meeting_id}` validating lifecycle state, time window, effective role (creator or super admin), and queuing/canceling `RoomLifecycleJob` updates atomically; audit actions.
-8. Participant amendment endpoints or explicit non-support; if added, keep snapshot email uniqueness, guest capability hashing, and meeting status/join-window checks consistent.
-9. Guest capability management endpoint returning only capability metadata and status (never raw tokens) with separate rotate/revoke actions; raw token returned only at creation or rotation.
+7. Reschedule uses `PATCH /api/organizations/meetings/{meeting_id}`. It validates lifecycle/time window and creator/super-admin permission, updates the pending room job atomically, and records an audit event. `DELETE` remains unsupported.
+8. Post-creation participant addition uses `POST /api/organizations/meetings/{meeting_id}`; it preserves tenant membership and snapshot uniqueness, guest token hashing, capacity limits, and one-time link disclosure. Participant removal is not implemented.
+9. Guest capability listing/rotation/revocation remains unsupported; raw links are returned only on initial capability creation.
 10. Notification model and list/read endpoints, or explicitly defer notifications outside this phase.
 11. Optional meeting analytics endpoint aggregating real meeting rows; not required if the frontend clearly labels client-side aggregation over all accessible pages.
 
@@ -61,7 +62,7 @@ All routes remain tenant-scoped, require the existing signed bearer authenticati
 - Membership detail/suspend: existing `status` supports `ACTIVE`/`SUSPENDED`; no migration unless removal requires a new soft-delete field.
 - Invite resend/revoke: implemented migration `organizations/0003_invitation_multi_groups_and_resend_count.py` adds the groups M2M, `resend_count`, backfills legacy `group_id`, and drops the singular column.
 - Email change: implemented migration `accounts/0004_emailotp_pending_email_emailotp_purpose_and_more.py` adding `EmailOTP.purpose`, `EmailOTP.pending_email`, and `User.token_version`; preserves `User` PK and existing FKs.
-- Meeting update/delete: existing fields and lifecycle jobs may suffice; rescheduling requires rescheduling/updating pending room jobs; no migration if status/time fields and jobs are reused.
+- Meeting reschedule and participant addition reuse existing fields, snapshots, and lifecycle jobs; no schema migration was required.
 - Notifications/analytics: new models/indexes only if those capabilities are approved; not prerequisites for the current frontend slices.
 
 ## 5. Authorization, tenancy, and audit rules
@@ -116,4 +117,4 @@ Approve only the backend capabilities needed for the next slice, rather than all
 4. Approve meeting update/reschedule/delete and participant/guest management together with lifecycle-job behavior.
 5. Defer notifications and server analytics unless a concrete product need is prioritized.
 
-**Approval status:** refinement work is tracked in [REFINEMENT_IMPLEMENTATION_TRACKER.md](REFINEMENT_IMPLEMENTATION_TRACKER.md). The sidebar shell fix, email change, multi-group invites/actions, and embedded LiveKit media are implemented and merged into `dev` only for manual verification before `main`. Unrelated gaps above remain not approved.
+**Approval status:** completed backend/UI work is tracked in [REFINEMENT_IMPLEMENTATION_TRACKER.md](REFINEMENT_IMPLEMENTATION_TRACKER.md). No work is merged to `main`. Live browser verification of the current branch is still pending.

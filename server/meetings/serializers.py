@@ -75,6 +75,52 @@ class MeetingCreateSerializer(serializers.Serializer):
         return attrs
 
 
+class MeetingRescheduleSerializer(serializers.Serializer):
+    starts_at = serializers.DateTimeField()
+    ends_at = serializers.DateTimeField()
+
+    def validate(self, attrs):
+        if attrs["starts_at"] <= timezone.now():
+            raise serializers.ValidationError({"starts_at": "Meeting start must be in the future."})
+        if attrs["ends_at"] <= attrs["starts_at"]:
+            raise serializers.ValidationError({"ends_at": "Meeting end time must be after start time."})
+        if attrs["ends_at"] - attrs["starts_at"] > timedelta(hours=12):
+            raise serializers.ValidationError({"ends_at": "Meetings cannot exceed twelve hours."})
+        return attrs
+
+
+class MeetingInviteSerializer(serializers.Serializer):
+    participant_membership_ids = serializers.ListField(
+        child=serializers.UUIDField(), required=False, default=list, max_length=100,
+    )
+    guests = GuestInputSerializer(many=True, required=False, default=list, max_length=50)
+
+    def validate_participant_membership_ids(self, ids):
+        unique_ids = list(dict.fromkeys(ids))
+        organization_id = self.context["request"].organization_id
+        found_ids = set(Membership.objects.for_organization(organization_id).filter(
+            pk__in=unique_ids, status=Membership.Status.ACTIVE,
+        ).values_list("pk", flat=True))
+        if found_ids != set(unique_ids):
+            raise serializers.ValidationError("Participants must be active members of this organization.")
+        return unique_ids
+
+    def validate_guests(self, guests):
+        emails = [guest["email"] for guest in guests]
+        if len(emails) != len(set(emails)):
+            raise serializers.ValidationError("Guest email addresses must be unique.")
+        return guests
+
+    def validate(self, attrs):
+        if not attrs.get("participant_membership_ids") and not attrs.get("guests"):
+            raise serializers.ValidationError("Choose at least one participant or guest.")
+        if attrs.get("guests") and not self.context["meeting"].allow_guests:
+            raise serializers.ValidationError({"guests": "Guests are not enabled for this meeting."})
+        if len(attrs.get("participant_membership_ids", [])) + len(attrs.get("guests", [])) > 100:
+            raise serializers.ValidationError("A meeting cannot exceed 100 participants.")
+        return attrs
+
+
 class SnapshotSerializer(serializers.ModelSerializer):
     class Meta:
         model = MeetingParticipantSnapshot

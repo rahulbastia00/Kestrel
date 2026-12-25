@@ -52,6 +52,11 @@ export type CreateMeetingInput = {
   guests?: Array<{ name: string; email: string }>;
 };
 
+export type InviteMeetingInput = {
+  participantMembershipIds: string[];
+  guests: Array<{ name: string; email: string }>;
+};
+
 export type RoomToken = {
   token: string;
   url: string;

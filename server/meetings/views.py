@@ -9,8 +9,19 @@ from rest_framework.views import APIView
 from accounts.authentication import SignedBearerAuthentication
 from core.models import AuditLog
 from meetings.models import Meeting, RoomLifecycleJob
-from meetings.serializers import GuestRoomTokenSerializer, MeetingCreateSerializer, MeetingSerializer
-from meetings.services import create_meeting, mint_guest_room_token, mint_member_room_token
+from meetings.serializers import (
+    GuestRoomTokenSerializer,
+    MeetingCreateSerializer,
+    MeetingInviteSerializer,
+    MeetingRescheduleSerializer,
+    MeetingSerializer,
+)
+from meetings.services import (
+    create_meeting,
+    invite_meeting_participants,
+    mint_guest_room_token,
+    mint_member_room_token,
+)
 from organizations.models import Membership, Organization
 from organizations.permissions import HasOrganizationTenant
 
@@ -51,6 +62,78 @@ class MeetingDetailView(MeetingTenantView):
         meeting = Meeting.objects.for_organization(request.organization_id).filter(pk=meeting_id).first()
         if meeting is None:
             return Response({"detail": "Meeting not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(MeetingSerializer(meeting).data)
+
+    def post(self, request, meeting_id):
+        meeting = Meeting.objects.for_organization(request.organization_id).filter(pk=meeting_id).first()
+        if meeting is None:
+            return Response({"detail": "Meeting not found."}, status=status.HTTP_404_NOT_FOUND)
+        if meeting.created_by_id != request.user.pk and not Membership.objects.for_organization(
+            request.organization_id,
+        ).filter(
+            user_id=request.user.pk,
+            role=Membership.Role.SUPER_ADMIN,
+            status=Membership.Status.ACTIVE,
+        ).exists():
+            raise PermissionDenied()
+        serializer = MeetingInviteSerializer(
+            data=request.data,
+            context={"request": request, "meeting": meeting},
+        )
+        serializer.is_valid(raise_exception=True)
+        meeting, guest_links = invite_meeting_participants(
+            request,
+            meeting=meeting,
+            values=serializer.validated_data,
+        )
+        return Response({
+            **MeetingSerializer(meeting).data,
+            "guest_capabilities": guest_links,
+        }, status=status.HTTP_201_CREATED)
+
+    def patch(self, request, meeting_id):
+        serializer = MeetingRescheduleSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        with transaction.atomic():
+            organization = Organization.objects.select_for_update().filter(pk=request.organization_id).first()
+            meeting = Meeting.objects.for_organization(request.organization_id).select_for_update().filter(
+                pk=meeting_id,
+            ).first()
+            if organization is None or meeting is None:
+                return Response({"detail": "Meeting not found."}, status=status.HTTP_404_NOT_FOUND)
+            membership = Membership.objects.for_organization(organization.pk).select_for_update().filter(
+                user_id=request.user.pk, status=Membership.Status.ACTIVE,
+            ).first()
+            if membership is None or (
+                meeting.created_by_id != request.user.pk and membership.role != Membership.Role.SUPER_ADMIN
+            ):
+                raise PermissionDenied()
+            if meeting.status != Meeting.Status.SCHEDULED:
+                return Response(
+                    {"detail": "Only scheduled meetings can be rescheduled."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            job = RoomLifecycleJob.objects.for_organization(organization.pk).select_for_update().filter(
+                meeting=meeting, action=RoomLifecycleJob.Action.CREATE_ROOM,
+            ).first()
+            if job is None or job.status != RoomLifecycleJob.Status.PENDING:
+                return Response(
+                    {"detail": "The room has started provisioning and can no longer be rescheduled."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            meeting.starts_at = serializer.validated_data["starts_at"]
+            meeting.ends_at = serializer.validated_data["ends_at"]
+            meeting.save(update_fields=["starts_at", "ends_at", "updated_at"])
+            job.available_at = meeting.starts_at
+            job.save(update_fields=["available_at", "updated_at"])
+            AuditLog.objects.create(
+                actor=request.user,
+                org=organization,
+                action="meeting.rescheduled",
+                target_type="Meeting",
+                target_id=str(meeting.pk),
+                request_id=getattr(request, "correlation_id", None),
+            )
         return Response(MeetingSerializer(meeting).data)
 
 

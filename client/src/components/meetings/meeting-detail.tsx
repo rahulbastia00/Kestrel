@@ -243,6 +243,9 @@ export function MeetingDetail({
     !["CANCELED", "ENDED"].includes(meeting.status) &&
     (meeting.createdById === currentUserId || canManageAny);
   const roomReady = ["READY", "ACTIVE"].includes(meeting.status);
+  const hostParticipant = meeting.participants.find(
+    (participant) => participant.userId === meeting.createdById,
+  );
 
   return (
     <div className="management-stack">
@@ -337,6 +340,14 @@ export function MeetingDetail({
           expiresIn={roomToken.expiresIn}
           onRefreshAccess={refreshRoomAccess}
           onLeave={() => setRoomToken(null)}
+          meetingId={meeting.id}
+          meetingParticipants={meeting.participants}
+          allowGuests={meeting.allowGuests}
+          canInvite={meeting.createdById === currentUserId || canManageAny}
+          hostIdentity={hostParticipant ? `participant-${hostParticipant.id.replaceAll("-", "")}` : null}
+          onInvited={(participants) =>
+            setMeeting((current) => current ? { ...current, participants } : current)
+          }
         />
       )}
 
