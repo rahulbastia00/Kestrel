@@ -20,6 +20,7 @@ export default async function GuestMeetingPage({
 
   return (
     <AuthFrame
+      wide
       title="Guest meeting access"
       description="Open the complete guest link you received to join a Kestrel meeting."
       footer={

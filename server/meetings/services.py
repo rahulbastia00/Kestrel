@@ -127,7 +127,7 @@ def _check_meeting_joinable(meeting):
         raise ValidationError({"meeting": "The meeting is outside its join window."}, code="meeting_not_joinable")
 
 
-def _mint_room_jwt(*, identity, room_name):
+def _mint_room_jwt(*, identity, room_name, name):
     if not settings.LIVEKIT_API_KEY or not settings.LIVEKIT_API_SECRET:
         raise LiveKitNotConfigured()
     ttl_seconds = settings.LIVEKIT_TOKEN_TTL_SECONDS
@@ -135,10 +135,11 @@ def _mint_room_jwt(*, identity, room_name):
         raise LiveKitNotConfigured("LiveKit token TTL must be between 60 and 900 seconds.")
     from livekit import api
 
+    token = api.AccessToken(settings.LIVEKIT_API_KEY, settings.LIVEKIT_API_SECRET).with_identity(identity)
+    if name:
+        token = token.with_name(name)
     return (
-        api.AccessToken(settings.LIVEKIT_API_KEY, settings.LIVEKIT_API_SECRET)
-        .with_identity(identity)
-        .with_ttl(timedelta(seconds=ttl_seconds))
+        token.with_ttl(timedelta(seconds=ttl_seconds))
         .with_grants(api.VideoGrants(
             room_join=True,
             room=room_name,
@@ -164,7 +165,11 @@ def mint_member_room_token(*, organization_id, meeting_id, user):
     if membership is None or snapshot is None:
         raise PermissionDenied("The user is not an invited meeting participant.")
     _check_meeting_joinable(meeting)
-    token = _mint_room_jwt(identity=f"participant-{snapshot.pk.hex}", room_name=meeting.room_name)
+    token = _mint_room_jwt(
+        identity=f"participant-{snapshot.pk.hex}",
+        room_name=meeting.room_name,
+        name=snapshot.name or snapshot.email,
+    )
     return token, settings.LIVEKIT_PUBLIC_URL, settings.LIVEKIT_TOKEN_TTL_SECONDS
 
 
@@ -183,5 +188,9 @@ def mint_guest_room_token(*, organization_id, capability_id, raw_token):
     if meeting is None:
         raise PermissionDenied("Invalid or expired guest capability.")
     _check_meeting_joinable(meeting)
-    token = _mint_room_jwt(identity=f"guest-{capability.pk.hex}", room_name=meeting.room_name)
+    token = _mint_room_jwt(
+        identity=f"guest-{capability.pk.hex}",
+        room_name=meeting.room_name,
+        name=capability.name or capability.email,
+    )
     return token, settings.LIVEKIT_PUBLIC_URL, settings.LIVEKIT_TOKEN_TTL_SECONDS

@@ -18,6 +18,11 @@ export type IconName =
   | "chevron-right"
   | "calendar"
   | "video"
+  | "video-off"
+  | "mic"
+  | "mic-off"
+  | "monitor"
+  | "phone-off"
   | "plus"
   | "schedule"
   | "more"
@@ -117,6 +122,38 @@ const paths: Record<IconName, ReactNode> = {
     <>
       <rect x="3" y="6" width="13" height="12" rx="3" />
       <path d="m16 10 5-3v10l-5-3" />
+    </>
+  ),
+  "video-off": (
+    <>
+      <path d="M3 3l18 18" />
+      <path d="M10.5 6H13a3 3 0 0 1 3 3v1.2l5-3v9l-3.2-1.9" />
+      <path d="M16 15a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3" />
+    </>
+  ),
+  mic: (
+    <>
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8" />
+    </>
+  ),
+  "mic-off": (
+    <>
+      <path d="M3 3l18 18" />
+      <path d="M9 9v2a3 3 0 0 0 5 2.2M15 10V6a3 3 0 0 0-5.6-1.5" />
+      <path d="M5 11a7 7 0 0 0 11.5 5.3M19 11a7 7 0 0 1-.6 2.8M12 18v3M8 21h8" />
+    </>
+  ),
+  monitor: (
+    <>
+      <rect x="3" y="4" width="18" height="13" rx="2" />
+      <path d="M8 21h8M12 17v4" />
+    </>
+  ),
+  "phone-off": (
+    <>
+      <path d="M3 3l18 18" />
+      <path d="M10.7 13.3a10 10 0 0 0 4.6 2.6l1.7-1.7a1.5 1.5 0 0 1 1.6-.3l2.4 1a1.5 1.5 0 0 1 .9 1.7l-.5 2a1.5 1.5 0 0 1-1.6 1.2A16 16 0 0 1 3.2 4.1 1.5 1.5 0 0 1 4.4 2.5l2-.5a1.5 1.5 0 0 1 1.7.9l1 2.4a1.5 1.5 0 0 1-.3 1.6l-1.7 1.7" />
     </>
   ),
   plus: <path d="M12 5v14M5 12h14" />,

@@ -132,6 +132,7 @@ class MeetingRouteBehaviorTests(TestCase):
         self.assertTrue(claims.video.room_join)
         self.assertFalse(claims.video.can_publish_data)
         self.assertEqual(claims.identity, f"participant-{snapshot.pk.hex}")
+        self.assertEqual(claims.name, "Host")
         self.assertEqual(response.json()["url"], "wss://rooms.example.test")
         import jwt
         claims_data = jwt.decode(response.json()["token"], options={"verify_signature": False})
@@ -181,6 +182,7 @@ class MeetingRouteBehaviorTests(TestCase):
         ).verify(good.json()["token"])
         self.assertEqual(claims.video.room, meeting.room_name)
         self.assertEqual(claims.identity, f"guest-{capability.pk.hex}")
+        self.assertEqual(claims.name, "Guest")
         other_organization = Organization.objects.create(name="Different tenant")
         wrong_tenant = self.client.post(
             "/api/meetings/guest-room-token",

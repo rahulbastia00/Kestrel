@@ -45,7 +45,7 @@ Base: `dev`. Audit: [FRONTEND_AUDIT.md](FRONTEND_AUDIT.md). All application sour
 - **Branch:** `feat/meetings-calendar` (from local `dev` at `1ec2127`).
 - **Status:** Implemented and verified through automated checks and isolated browser/API/SQLite flows; details in [MEETINGS_CALENDAR_REPORT.md](MEETINGS_CALENDAR_REPORT.md).
 - **Scope:** `/meetings`, `/meetings/new`, `/meetings/[id]`, `/calendar`, and public `/meeting/guest`; real instant/scheduled creation, filters, pagination, cancellation confirmation, member/guest room-token requests, FullCalendar v6.1.19 month/week/day/year views with event details, and one-time guest links.
-- **Contract limits:** No meeting edit/delete/reschedule or participant/guest mutation endpoints exist, so calendar drag/drop and those actions are omitted/disabled. No live media client or live LiveKit/external email path is claimed.
+- **Contract limits:** No meeting edit/delete/reschedule or participant/guest mutation endpoints exist, so calendar drag/drop and those actions are omitted/disabled. Slice 3c claimed no live media client or live LiveKit/external email path; embedded media was added in Slice 4 below.
 - **Checks:** Lint, typecheck, 43 Vitest tests across 5 files, production build; isolated browser/API/SQLite verification of creation, detail, cancellation, calendar, guest denial/success, and 390px responsive layout.
 
 ## Slice 3d: Team management refinement
@@ -63,14 +63,14 @@ Base: `dev`. Audit: [FRONTEND_AUDIT.md](FRONTEND_AUDIT.md). All application sour
 - **Slice 2 (`feat/auth-profile-otp-email`):** password visibility toggles, shared profile/account settings tabs, enabled Change email flow with purpose-scoped OTP, token-version session invalidation, and Next.js auth proxy wiring. Verified with Django tests, client checks, and Chrome DevTools request/verify/session-invalidation flow.
 - **Slice 3 (`feat/composio-oauth-mcp`):** Composio-managed GitHub/Jira OAuth connect triggers in onboarding and Workspace Settings, server-derived user IDs, status sync/revoke, legacy credential/probe removal, server-only `COMPOSIO_API_KEY`. Verified with 76 Django tests, 63 Vitest tests, lint, typecheck, production build, and Chrome DevTools live link/pending/disconnect checks.
 - **Slice 4 (`feat/invites-multigroup-actions`):** mandatory multi-group invite assignment with legacy `group_id` compatibility, M2M migration, resend token rotation and revoke with outbox cancellation, row `...` actions and delivery failure telemetry; copy link omitted because raw tokens are never returned. Verified with 82 Django tests, 66 Vitest tests, lint, typecheck, production build, and Chrome DevTools live checks.
-- **Remaining slice:** `feat/livekit-embedded-media`.
+- **Slice 5 (`feat/livekit-embedded-media`):** meeting detail polls until `READY`/`ACTIVE`; member and guest views embed `livekit-client@2.26.3` with camera, mic, screen share, participants, device/error/reconnect states, leave cleanup, and an explicit external new-tab option; JWTs include participant display names. Verified with 82 Django tests, 69 Vitest tests, lint, typecheck, production build, and Chrome DevTools live checks against local LiveKit. All five refinement deltas are complete; `dev` awaits manual verification before `main`.
 
-## Slice 4: Meetings media follow-up
+## Slice 4: Embedded LiveKit media follow-up
 
-- **Branch:** `feat/livekit-embedded-media` (planned).
-- **Objective:** Embed the LiveKit WebRTC client in member and guest meeting views, poll provisioning until `READY`/`ACTIVE`, offer an explicit external join option, and verify media lifecycle against the configured local LiveKit service.
-- **Scope:** Camera/microphone/screen share controls, participant list, reconnect/error/device states, and guest join continuity; preserve backend token eligibility rules validated in Slice 3c.
-- **Validation:** Exercise join/leave/media lifecycle with a controlled LiveKit environment before claiming success.
+- **Branch:** `feat/livekit-embedded-media` (from local `dev` at `96ace88`).
+- **Status:** Completed and verified; details in [REFINEMENT_IMPLEMENTATION_TRACKER.md](REFINEMENT_IMPLEMENTATION_TRACKER.md) and [livekit-meetings.md](../features/meetings/livekit-meetings.md).
+- **Scope:** Provisioning polling on `/meetings/[id]`, embedded LiveKit WebRTC room for member and guest views, camera/microphone/screen-share controls, participant/screen tiles, device-error/reconnect/expiry states, leave cleanup, external new-tab URL, and display-name JWT claim; backend token eligibility rules remain unchanged.
+- **Validation:** Django checks/tests/migration check, client lint/typecheck/Vitest/build, and Chrome DevTools live provisioning, member/guest embedded room, media toggle, responsive boundary, and console/network checks.
 
 ## Slice 5: Integrations
 
@@ -95,5 +95,5 @@ Base: `dev`. Audit: [FRONTEND_AUDIT.md](FRONTEND_AUDIT.md). All application sour
 2. `GET /api/auth/me` returns active memberships and onboarding profiles for the authenticated user. Login still omits organization IDs and roles, so the frontend discovers them from this endpoint and keeps tenant selection explicit for multi-organization users. This resolved the earlier blocker for the workspace foundation slice.
 3. Backend CORS is not configured. The foundation will use a same-origin Next.js server adapter with a server-only backend URL unless deployment topology proves that impossible.
 4. Token storage will use a short-lived HttpOnly cookie in the Next.js layer; logout clears the local cookie, while the backend token remains valid until its 30-minute expiry.
-5. A controlled non-production API flow was verified with isolated SQLite, synthetic `.example` accounts, and a local outbox inspection. External email delivery, LiveKit media, and provider integrations remain dependent on configured services/workers and are not claimed as verified. Do not create real accounts/invitations or call external integrations without explicit authorization.
+5. A controlled non-production API flow was verified with isolated SQLite, synthetic `.example` accounts, and a local outbox inspection. External Resend inbox delivery/bounce callbacks and third-party GitHub/Jira OAuth completion remain dependent on external accounts/services and are not claimed as verified; embedded LiveKit media was verified against the configured local LiveKit server in Slice 4. Do not create real accounts/invitations or call external integrations without explicit authorization.
 6. Next.js 16.5.3 is installed and verified. The environment has Node 24 and npm; frontend source uses npm.

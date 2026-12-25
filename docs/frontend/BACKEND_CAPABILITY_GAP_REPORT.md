@@ -20,6 +20,7 @@ The report is based on the checked backend source at `dev` (`83591ac`) and the c
 | Meeting update/reschedule/delete | Edit or drag meetings in calendar | Meeting create/detail/list/cancel and room token only; no PATCH/DELETE route | Missing mutation endpoints and lifecycle-job/audit handling |
 | Post-creation participant management | Add/remove meeting participants or guests after creation | Participant snapshots and guest capabilities are created once at meeting creation | Missing snapshot amendment routes and invariants |
 | Meeting guest capability listing | Show/resend/revoke guest links after creation | `guest_capabilities` returned only in create response; raw tokens are hashed at rest | Missing safe listing/rotation/revocation contract |
+| Embedded LiveKit meeting media | Join member/guest meetings with camera, microphone, screen share, participants, and an external new-tab option | Implemented in `feat/livekit-embedded-media`: `livekit-client@2.26.3` embedded room for member and guest views, 2s provisioning polling, display-name JWT claim, fresh-token reconnect, explicit external URL | Implemented; external hosted room remains available as fallback, and hardware media depends on browser permissions/devices |
 | Notifications | Notification center / unread state | No notification model or endpoint | Missing persistence and delivery model |
 | Meeting analytics API | Server-side analytics and custom date filters | Meeting list supports only pagination (25/page, ordered by `-starts_at`) | No analytics endpoint; frontend may aggregate real paginated meeting data as a read-only substitute, without claiming server-side analytics |
 | Workspace-wide server search | Search all records efficiently | No search/filter query parameters on list endpoints | Frontend may fetch paginated pages and filter client-side for bounded lists; server-side search is missing |
@@ -34,7 +35,7 @@ Without approval, the frontend must either omit or clearly disable unsupported a
 - Invitations require at least one group, support multiple assigned groups, and expose Resend and Revoke row actions with delivery status/failure-code telemetry. Copy link remains intentionally absent because raw invite tokens are never returned by list/detail APIs; the UI resends a fresh emailed link instead.
 - Global login email change is implemented via verified OTP, session invalidation, and shared profile/account settings navigation.
 - GitHub and Jira connections are implemented through Composio-managed OAuth in onboarding and Workspace Settings; static provider token env dependencies and probes are removed. Completing provider consent still requires the user's external GitHub/Jira login.
-- Meetings cannot be rescheduled, edited, or deleted; calendar drag/drop must remain disabled. Meeting details support cancel and server-validated room-token minting only.
+- Meetings cannot be rescheduled, edited, or deleted; calendar drag/drop must remain disabled. Meeting details support cancel, server-validated room-token minting, provisioning polling, and an embedded LiveKit media room for eligible members and guests.
 - Guest links cannot be recovered after creation; they can only be shown once in the create response if the frontend surfaces them safely.
 - Notification UI and server analytics cannot be implemented.
 
@@ -117,4 +118,4 @@ Approve only the backend capabilities needed for the next slice, rather than all
 4. Approve meeting update/reschedule/delete and participant/guest management together with lifecycle-job behavior.
 5. Defer notifications and server analytics unless a concrete product need is prioritized.
 
-**Approval status:** the five refinement deltas in the brief are approved and tracked in [REFINEMENT_IMPLEMENTATION_TRACKER.md](REFINEMENT_IMPLEMENTATION_TRACKER.md). The sidebar shell fix, email change, Composio OAuth integrations, and multi-group invites/actions are implemented; embedded LiveKit media is pending its slice. Unrelated gaps above remain not approved.
+**Approval status:** the five refinement deltas in the brief are approved and tracked in [REFINEMENT_IMPLEMENTATION_TRACKER.md](REFINEMENT_IMPLEMENTATION_TRACKER.md). The sidebar shell fix, email change, Composio OAuth integrations, multi-group invites/actions, and embedded LiveKit media are implemented and merged into `dev` only for manual verification before `main`. Unrelated gaps above remain not approved.

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { ManagementLoading } from "@/components/app/management-ui";
+import { LiveKitRoom } from "@/components/meetings/livekit-room";
 import { MeetingStatusBadge } from "@/components/meetings/meeting-status";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Icon } from "@/components/ui/icon";
@@ -37,7 +38,6 @@ export function MeetingDetail({
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [roomToken, setRoomToken] = useState<RoomToken | null>(null);
   const [joining, setJoining] = useState(false);
-  const [copied, setCopied] = useState<"url" | "token" | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -72,6 +72,37 @@ export function MeetingDetail({
       active = false;
     };
   }, [meetingId]);
+
+  useEffect(() => {
+    if (meeting?.status !== "PROVISIONING") return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      const result = await loadMeeting(meetingId);
+      if (!active) return;
+      if (result.ok) {
+        setMeeting(result.data);
+        if (result.data.status === "PROVISIONING") {
+          timer = setTimeout(poll, 2000);
+        }
+        return;
+      }
+      if ([401, 403, 404].includes(result.status)) {
+        setError({
+          status: result.status,
+          message: apiErrorMessage(result.body, "We couldn't load that meeting."),
+        });
+        setMeeting(null);
+        return;
+      }
+      timer = setTimeout(poll, 2000);
+    };
+    timer = setTimeout(poll, 2000);
+    return () => {
+      active = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [meeting?.status, meetingId]);
 
   async function handleCancel() {
     if (!meeting) return;
@@ -114,14 +145,17 @@ export function MeetingDetail({
     setRoomToken(result.data);
   }
 
-  async function copyValue(value: string, kind: "url" | "token") {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(kind);
-      window.setTimeout(() => setCopied(null), 1800);
-    } catch {
-      setActionError("Copy failed. Select the value and copy it manually.");
+  async function refreshRoomAccess(): Promise<RoomToken> {
+    const result = await mintMemberRoomToken(meetingId);
+    if (!result.ok) {
+      throw new Error(
+        apiErrorMessage(
+          result.body,
+          "We couldn't refresh room access. The room may not be ready or configured.",
+        ),
+      );
     }
+    return result.data;
   }
 
   if (loading) {
@@ -178,21 +212,23 @@ export function MeetingDetail({
             </p>
           </div>
           <div className="meeting-detail-actions">
-            <button
-              className="primary-button"
-              type="button"
-              onClick={() => void handleJoin()}
-              disabled={joining || !roomReady}
-              aria-busy={joining}
-              title={
-                !roomReady
-                  ? "Room access becomes available after the server provisions the room."
-                  : undefined
-              }
-            >
-              <Icon name="video" size={17} />
-              {joining ? "Preparing room…" : "Join meeting"}
-            </button>
+            {!roomToken && (
+              <button
+                className="primary-button"
+                type="button"
+                onClick={() => void handleJoin()}
+                disabled={joining || !roomReady}
+                aria-busy={joining}
+                title={
+                  !roomReady
+                    ? "Room access becomes available after the server provisions the room."
+                    : undefined
+                }
+              >
+                <Icon name="video" size={17} />
+                {joining ? "Preparing room…" : "Join meeting"}
+              </button>
+            )}
             {canCancel && (
               <button
                 className="secondary-button danger-outline"
@@ -205,11 +241,30 @@ export function MeetingDetail({
           </div>
         </div>
 
-        {!roomReady && (
-          <p className="panel-note">
-            Room access is issued only when the server reports the room as Ready or Active and
-            the current time is inside the meeting window. The backend validates both on join.
+        {meeting.status === "PROVISIONING" && (
+          <p className="panel-note" role="status" aria-live="polite">
+            Provisioning room… this page checks automatically until LiveKit reports ready.
           </p>
+        )}
+        {meeting.status === "SCHEDULED" && (
+          <p className="panel-note">
+            Room access becomes available when provisioning completes and the meeting window
+            begins. The backend validates both on join.
+          </p>
+        )}
+        {roomReady && !roomToken && (
+          <p className="panel-note">
+            Room is ready. Join opens the embedded LiveKit room; the backend still checks the
+            meeting window and participant access.
+          </p>
+        )}
+        {meeting.status === "FAILED" && (
+          <p className="form-error" role="alert">
+            Room provisioning failed. Create a new meeting or try again later.
+          </p>
+        )}
+        {meeting.status === "ENDED" && (
+          <p className="panel-note">This meeting has ended.</p>
         )}
         {actionError && (
           <p className="form-error" role="alert">{actionError}</p>
@@ -218,45 +273,17 @@ export function MeetingDetail({
           <p className="form-success" role="status">{success}</p>
         )}
 
-        {roomToken && (
-          <div className="room-access-panel" role="status">
-            <div>
-              <h3>Room access issued</h3>
-              <p>
-                This short-lived access expires in {roomToken.expiresIn} seconds. Use it with a
-                LiveKit room client; no embedded media player is included in this slice.
-              </p>
-            </div>
-            <div className="room-access-row">
-              <div>
-                <span>Room URL</span>
-                <code>{roomToken.url || "Not configured"}</code>
-              </div>
-              <button
-                className="secondary-button"
-                type="button"
-                onClick={() => void copyValue(roomToken.url, "url")}
-                disabled={!roomToken.url}
-              >
-                {copied === "url" ? "Copied" : "Copy URL"}
-              </button>
-            </div>
-            <div className="room-access-row">
-              <div>
-                <span>Access token</span>
-                <code className="token-code">{roomToken.token}</code>
-              </div>
-              <button
-                className="secondary-button"
-                type="button"
-                onClick={() => void copyValue(roomToken.token, "token")}
-              >
-                {copied === "token" ? "Copied" : "Copy token"}
-              </button>
-            </div>
-          </div>
-        )}
       </section>
+
+      {roomToken && (
+        <LiveKitRoom
+          serverUrl={roomToken.url}
+          token={roomToken.token}
+          expiresIn={roomToken.expiresIn}
+          onRefreshAccess={refreshRoomAccess}
+          onLeave={() => setRoomToken(null)}
+        />
+      )}
 
       <div className="meeting-detail-grid">
         <section className="panel" aria-labelledby="meeting-info-title">
