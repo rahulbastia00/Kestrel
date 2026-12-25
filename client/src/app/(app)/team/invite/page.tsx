@@ -19,7 +19,7 @@ export default async function TeamInvitePage() {
         <div className="page-title">
           <h1>Invite Members</h1>
           <p>
-            Send individual invitations to {membership.organization.name} with optional group
+            Send individual invitations to {membership.organization.name} with required group
             assignment.
           </p>
         </div>

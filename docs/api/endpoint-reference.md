@@ -13,7 +13,9 @@ Paths below are relative to `/api`. Methods and authorization were verified in D
 | GET | `/auth/me` | Bearer | Return the authenticated user and active memberships with organization, role, group IDs, and per-organization onboarding profile. |
 | GET, PATCH | `/onboarding/profile` | Bearer and active organization membership | Read/update current user's organization profile. |
 | GET, POST | `/organizations/groups` | Bearer and active organization membership; create is super-admin only | List paginated groups or create a group. |
-| GET, POST | `/organizations/invites` | Bearer and active organization membership; create is super-admin only | List paginated invitations or submit a batch. |
+| GET, POST | `/organizations/invites` | Bearer and active organization membership; create is super-admin only | List paginated invitations or submit a batch requiring non-empty `group_ids`; legacy singular `group_id` is accepted for compatibility. |
+| POST | `/organizations/invites/{invitation_id}/resend` | Super-admin | Rotate the invitation token, extend expiry seven days, requeue email, and return updated invitation metadata; rejected for accepted/revoked invites. |
+| POST | `/organizations/invites/{invitation_id}/revoke` | Super-admin | Idempotently mark an invitation `REVOKED`, cancel pending deliveries, block acceptance, and return updated invitation metadata; accepted invites cannot be revoked. |
 | GET | `/organizations/memberships` | Bearer and active organization membership | List paginated tenant memberships. |
 | PATCH | `/organizations/memberships/{membership_id}/role` | Super-admin | Change a tenant membership role, subject to retaining an active super-admin. |
 | POST | `/invites/accept` | Bearer | Accept a valid invitation for the authenticated user's email. |

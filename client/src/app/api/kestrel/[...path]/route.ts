@@ -12,6 +12,7 @@ const allowedRoutes: Array<{ pattern: RegExp; methods: Method[] }> = [
   { pattern: /^onboarding\/profile$/, methods: ["GET", "PATCH"] },
   { pattern: /^organizations\/groups$/, methods: ["GET", "POST"] },
   { pattern: /^organizations\/invites$/, methods: ["GET", "POST"] },
+  { pattern: new RegExp(`^organizations\\/invites\\/${UUID}\\/(resend|revoke)$`, "i"), methods: ["POST"] },
   { pattern: /^organizations\/memberships$/, methods: ["GET"] },
   { pattern: new RegExp(`^organizations\\/memberships\\/${UUID}\\/role$`, "i"), methods: ["PATCH"] },
   { pattern: /^invites\/accept$/, methods: ["POST"] },

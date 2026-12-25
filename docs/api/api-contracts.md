@@ -1,6 +1,6 @@
 # API contracts
 
-The backend source is authoritative for runtime behavior. Route declarations live in each Django app's `urls.py`; serializers define accepted and emitted fields; views enforce authentication, tenant selection, and permissions. This summary was checked against those files on 2026-12-21. It does not replace the canonical feature guides.
+The backend source is authoritative for runtime behavior. Route declarations live in each Django app's `urls.py`; serializers define accepted and emitted fields; views enforce authentication, tenant selection, and permissions. This summary was checked against those files on 2026-12-25. It does not replace the canonical feature guides.
 
 ## Common behavior
 
@@ -10,6 +10,7 @@ The backend source is authoritative for runtime behavior. Route declarations liv
 - Tenant selection: authenticated organization routes use `X-Organization-ID` when membership is ambiguous. The backend validates membership and scopes queries.
 - Login does not return organization memberships or roles. After login, authenticated clients discover the user's active organizations and roles with `GET /api/auth/me`, then send `X-Organization-ID` for tenant-scoped requests. The frontend selects an organization only from backend-returned active memberships; multi-organization users choose explicitly when no valid tenant cookie exists.
 - Invitation emails use `APP_BASE_URL` and link to `/invite` with `invitation_id`, `organization_id`, and `token` query parameters. Raw invite tokens are never included in API responses; authenticated acceptance posts those fields to `POST /api/invites/accept`.
+- Invitations require at least one organization-owned group via `group_ids` (legacy `group_id` remains accepted). Accepted members join every assigned group. `POST /api/organizations/invites/{id}/resend` rotates the token and requeues delivery with a resend-scoped idempotency key; `POST /api/organizations/invites/{id}/revoke` marks the invite revoked and cancels pending outbox rows. Invitation list responses expose `group_ids`, `delivery_status`, and `delivery_error_code`; raw tokens and copyable invite links are never exposed.
 - Errors: DRF validation objects or a `detail` field, with HTTP status codes. Frontend code must tolerate field-keyed validation arrays and safe detail responses.
 - Pagination: organization lists use page-number pagination, default page size 25, returning `count`, `next`, `previous`, and `results`.
 - Correlation: the server returns `X-Correlation-ID` on responses.

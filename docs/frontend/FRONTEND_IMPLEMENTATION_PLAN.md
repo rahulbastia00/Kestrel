@@ -62,7 +62,8 @@ Base: `dev`. Audit: [FRONTEND_AUDIT.md](FRONTEND_AUDIT.md). All application sour
 - **Slice 1 (`fix/sidebar-hover-shell`):** hover-only expansion when unpinned with reliable collapse, pinned sidebar pushes layout, Box 1 sidebar switcher removed, `/settings/workspace` added for workspace switching and integration destination, calendar toolbar/legend grouping aligned. Verified with lint, typecheck, 55 Vitest tests, production build, and Chrome DevTools DOM/layout/network checks.
 - **Slice 2 (`feat/auth-profile-otp-email`):** password visibility toggles, shared profile/account settings tabs, enabled Change email flow with purpose-scoped OTP, token-version session invalidation, and Next.js auth proxy wiring. Verified with Django tests, client checks, and Chrome DevTools request/verify/session-invalidation flow.
 - **Slice 3 (`feat/composio-oauth-mcp`):** Composio-managed GitHub/Jira OAuth connect triggers in onboarding and Workspace Settings, server-derived user IDs, status sync/revoke, legacy credential/probe removal, server-only `COMPOSIO_API_KEY`. Verified with 76 Django tests, 63 Vitest tests, lint, typecheck, production build, and Chrome DevTools live link/pending/disconnect checks.
-- **Remaining slices:** `feat/invites-multigroup-actions`, `feat/livekit-embedded-media`.
+- **Slice 4 (`feat/invites-multigroup-actions`):** mandatory multi-group invite assignment with legacy `group_id` compatibility, M2M migration, resend token rotation and revoke with outbox cancellation, row `...` actions and delivery failure telemetry; copy link omitted because raw tokens are never returned. Verified with 82 Django tests, 66 Vitest tests, lint, typecheck, production build, and Chrome DevTools live checks.
+- **Remaining slice:** `feat/livekit-embedded-media`.
 
 ## Slice 4: Meetings media follow-up
 

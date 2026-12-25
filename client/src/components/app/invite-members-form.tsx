@@ -30,7 +30,7 @@ export function InviteMembersForm({
   organizationName: string;
 }) {
   const [emailsText, setEmailsText] = useState("");
-  const [groupId, setGroupId] = useState("");
+  const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
   const [emailsError, setEmailsError] = useState("");
   const [groupError, setGroupError] = useState("");
   const [generalError, setGeneralError] = useState("");
@@ -51,7 +51,7 @@ export function InviteMembersForm({
         setGroupsError(
           apiErrorMessage(
             result.body,
-            "Group options couldn't be loaded. You can still send invitations without a group.",
+            "Group options couldn't be loaded. Refresh to try again.",
           ),
         );
         return;
@@ -75,6 +75,13 @@ export function InviteMembersForm({
     return parts;
   }, [results]);
 
+  function toggleGroup(groupId: string, checked: boolean) {
+    setSelectedGroupIds((current) =>
+      checked ? [...new Set([...current, groupId])] : current.filter((id) => id !== groupId),
+    );
+    if (groupError) setGroupError("");
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending || !canManage) return;
@@ -86,19 +93,27 @@ export function InviteMembersForm({
       setResults(null);
       return;
     }
+    if (selectedGroupIds.length === 0) {
+      setEmailsError("");
+      setGroupError("Select at least one group for these invitations.");
+      setGeneralError("");
+      setResults(null);
+      return;
+    }
     setPending(true);
     setEmailsError("");
     setGroupError("");
     setGeneralError("");
     setResults(null);
-    const response = await sendInvitations(parsed.emails, groupId || null);
+    const response = await sendInvitations(parsed.emails, selectedGroupIds);
     setPending(false);
     if (!response.ok) {
       const errors = fieldErrors(response.body);
+      const groupFieldError = errors.group_ids || errors.group_id || "";
       setEmailsError(errors.emails ?? "");
-      setGroupError(errors.group_id ?? "");
+      setGroupError(groupFieldError);
       setGeneralError(
-        errors.emails || errors.group_id
+        errors.emails || groupFieldError
           ? ""
           : apiErrorMessage(
               response.body,
@@ -168,41 +183,62 @@ export function InviteMembersForm({
           )}
         </div>
 
-        <div className="field">
-          <label htmlFor="invite-group">
-            Assign to group <span className="optional-label">Optional</span>
-          </label>
-          <select
-            id="invite-group"
-            name="group_id"
-            value={groupId}
-            onChange={(event) => {
-              setGroupId(event.target.value);
-              if (groupError) setGroupError("");
-            }}
-            disabled={pending || groupsLoading || Boolean(groupsError)}
-            aria-invalid={Boolean(groupError)}
-            aria-describedby={
-              groupError || groupsError ? "invite-group-error" : "invite-group-hint"
-            }
+        <fieldset
+          className="field group-fieldset"
+          aria-invalid={Boolean(groupError)}
+          aria-describedby={
+            groupError || groupsError ? "invite-groups-error" : "invite-groups-hint"
+          }
+        >
+          <legend>
+            Assign to groups <span className="required-label">Required</span>
+          </legend>
+          <div
+            className="group-fieldset-body"
+            id={groupError || groupsError ? undefined : "invite-groups-hint"}
           >
-            <option value="">{groupsLoading ? "Loading groups…" : "No group"}</option>
-            {groups.map((group) => (
-              <option key={group.id} value={group.id}>
-                {group.name}
-              </option>
-            ))}
-          </select>
-          {groupError || groupsError ? (
-            <span className="field-error" id="invite-group-error">
+            {groupsLoading ? (
+              <p className="field-hint">Loading groups…</p>
+            ) : groups.length > 0 ? (
+              <div className="group-checklist">
+                {groups.map((group) => {
+                  const archived = group.status !== "ACTIVE";
+                  return (
+                    <label
+                      key={group.id}
+                      className={`group-check${archived ? " is-disabled" : ""}`}
+                    >
+                      <input
+                        type="checkbox"
+                        name="group_ids"
+                        value={group.id}
+                        checked={selectedGroupIds.includes(group.id)}
+                        onChange={(event) => toggleGroup(group.id, event.target.checked)}
+                        disabled={pending || archived}
+                      />
+                      <span>{group.name}</span>
+                      {archived && <small>Archived</small>}
+                    </label>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="field-hint">
+                No groups are available yet. Create a group before sending invitations.
+              </p>
+            )}
+            {!groupError && !groupsError && (
+              <span className="field-hint">
+                Select one or more groups. Accepted members join every selected group.
+              </span>
+            )}
+          </div>
+          {(groupError || groupsError) && (
+            <span className="field-error" id="invite-groups-error">
               {groupError || groupsError}
             </span>
-          ) : (
-            <span className="field-hint" id="invite-group-hint">
-              Each invitation can be assigned to one group when the member accepts.
-            </span>
           )}
-        </div>
+        </fieldset>
       </div>
 
       {generalError && (
