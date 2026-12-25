@@ -96,7 +96,16 @@ export function breadcrumbsForPath(pathname: string): Crumb[] {
     return [{ label: "Profile" }];
   }
   if (segments[0] === "settings") {
-    if (segments[1] === "account") return [{ label: "Account Settings" }];
+    if (segments[1] === "account") {
+      if (segments[2] === "email") {
+        return [
+          { label: "Account Settings", href: "/settings/account" },
+          { label: "Change Email" },
+        ];
+      }
+      return [{ label: "Account Settings" }];
+    }
+    if (segments[1] === "workspace") return [{ label: "Workspace Settings" }];
     return [{ label: "Settings" }];
   }
   if (segments[0] === "onboarding") return [{ label: "Profile Setup" }];

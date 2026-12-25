@@ -56,6 +56,12 @@ Base: `dev`. Audit: [FRONTEND_AUDIT.md](FRONTEND_AUDIT.md). All application sour
 - **Contract limits:** Uses only existing membership list/role, group list/create, and invitation list/create routes. Group detail/counts and member/group detail views are derived from the directory and clearly read-only; unsupported group/member/invite lifecycle actions are omitted and documented in [BACKEND_CAPABILITY_GAP_REPORT.md](BACKEND_CAPABILITY_GAP_REPORT.md).
 - **Checks:** Lint, typecheck, 55 Vitest tests across 5 files, production build; isolated browser/API/SQLite verification of role promotion/demotion, group creation/detail counts, deduplicated bulk invites, invitation columns, legacy redirects, and 390px responsive layout.
 
+## Slice 3e: Refinement deltas (post-diagnostic)
+
+- **Tracker:** [REFINEMENT_IMPLEMENTATION_TRACKER.md](REFINEMENT_IMPLEMENTATION_TRACKER.md).
+- **Slice 1 (`fix/sidebar-hover-shell`):** hover-only expansion when unpinned with reliable collapse, pinned sidebar pushes layout, Box 1 sidebar switcher removed, `/settings/workspace` added for workspace switching and integration destination, calendar toolbar/legend grouping aligned. Verified with lint, typecheck, 55 Vitest tests, production build, and Chrome DevTools DOM/layout/network checks.
+- **Remaining slices:** `feat/auth-profile-otp-email`, `feat/composio-oauth-mcp`, `feat/invites-multigroup-actions`, `feat/livekit-embedded-media`.
+
 ## Slice 4: Meetings media follow-up
 
 - **Branch:** not started.

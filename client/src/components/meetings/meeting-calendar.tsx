@@ -169,26 +169,28 @@ export function MeetingCalendar() {
           </div>
         </div>
         <div className="meeting-toolbar-foot">
-          <span className="form-context-note">
-            {meetingsState.data
-              ? `${filtered.length} of ${meetingsState.data.length} meetings visible.`
-              : "Loading meeting records."}
-            {rangeLabel ? ` ${rangeLabel}` : ""}
-          </span>
+          <div className="meeting-toolbar-meta">
+            <div className="calendar-legend" aria-label="Meeting status legend">
+              {(Object.keys(MEETING_STATUS_META) as MeetingStatus[]).map((status) => (
+                <span className="calendar-legend-item" key={status}>
+                  <span aria-hidden="true">{MEETING_STATUS_META[status].symbol}</span>
+                  {MEETING_STATUS_META[status].label}
+                </span>
+              ))}
+            </div>
+            <span className="form-context-note">
+              {meetingsState.data
+                ? `${filtered.length} of ${meetingsState.data.length} meetings visible.`
+                : "Loading meeting records."}
+              {rangeLabel ? ` ${rangeLabel}` : ""}
+            </span>
+          </div>
           <div className="meeting-toolbar-actions">
             <Link className="primary-button link-button" href="/meetings/new">
               <Icon name="schedule" size={17} />
               Schedule meeting
             </Link>
           </div>
-        </div>
-        <div className="calendar-legend" aria-label="Meeting status legend">
-          {(Object.keys(MEETING_STATUS_META) as MeetingStatus[]).map((status) => (
-            <span className="calendar-legend-item" key={status}>
-              <span aria-hidden="true">{MEETING_STATUS_META[status].symbol}</span>
-              {MEETING_STATUS_META[status].label}
-            </span>
-          ))}
         </div>
         <p className="form-context-note">
           Drag-and-drop rescheduling is disabled because the backend does not provide a meeting
