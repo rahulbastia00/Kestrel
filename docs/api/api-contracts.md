@@ -14,7 +14,6 @@ The backend source is authoritative for runtime behavior. Route declarations liv
 - Errors: DRF validation objects or a `detail` field, with HTTP status codes. Frontend code must tolerate field-keyed validation arrays and safe detail responses.
 - Pagination: organization lists use page-number pagination, default page size 25, returning `count`, `next`, `previous`, and `results`.
 - Correlation: the server returns `X-Correlation-ID` on responses.
-- GitHub and Jira integrations use Composio-managed OAuth only. `POST /api/organizations/integrations/connect` accepts `{"provider":"GITHUB"|"JIRA"}`; the server derives the Composio user ID, returns only an HTTPS `redirect_url` and `expires_at`, and syncs status through `GET /api/organizations/integrations`. Legacy credential payloads and probe routes are removed, and `COMPOSIO_API_KEY` stays server-side only.
 - Meeting member and guest room tokens are short-lived LiveKit JWTs (60–900 seconds) with room-scoped join/publish/subscribe grants and a `name` claim from the participant snapshot or guest capability. The Next.js client embeds `livekit-client@2.26.3` for member and guest rooms and exposes an explicit external `meet.livekit.io/custom` new-tab URL; raw room tokens are never logged or documented.
 
 ## Source references
@@ -24,6 +23,5 @@ The backend source is authoritative for runtime behavior. Route declarations liv
 | Auth and profile | `server/accounts/urls.py`, `serializers.py`, `views.py`, `authentication.py` |
 | Groups, memberships, invitations | `server/organizations/urls.py`, `serializers.py`, `views.py`, `permissions.py` |
 | Meetings | `server/meetings/urls.py`, `serializers.py`, `views.py` |
-| Integrations | `server/integrations/urls.py`, `serializers.py`, `views.py` |
 
 The route summary is in [endpoint-reference.md](endpoint-reference.md). Cross-layer behavior lives in [feature guides](../README.md#feature-guides).

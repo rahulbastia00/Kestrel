@@ -14,7 +14,7 @@ Date: 2026-12-21. The frontend was tested against the actual Django routes throu
 
 The Next.js handler forwards only the supported signup, verify-email, and login payload fields. It does not expose `access_token` to browser JavaScript. The backend returns no organization or role list at login, so multi-organization role routing is blocked by the existing contract. No backend code was changed.
 
-Separately, the existing Django suite passed all 48 tests using its isolated SQLite test database. Those behavior tests cover successful OTP verification, login, tenant isolation, invitation/RBAC behavior, meetings, and integrations; they do not replace live browser-to-email or external-service verification.
+Separately, the existing Django suite passed all 48 tests using its isolated SQLite test database. Those behavior tests cover successful OTP verification, login, tenant isolation, invitation/RBAC behavior, and meetings; they do not replace live browser-to-email verification.
 
 ## 2026-12-24 addendum: workspace authentication foundation
 

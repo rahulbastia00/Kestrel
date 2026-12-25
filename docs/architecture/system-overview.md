@@ -2,7 +2,7 @@
 
 Kestrel currently has a Django REST Framework backend in `server/` and a Next.js 16 client in `client/` implementing the authentication slice. The client has no public marketing page or workspace shell yet. Authenticated workspace routes follow in a later slice. Login currently lacks organization and role discovery, so the backend contract cannot yet support correct routing for a user in multiple organizations.
 
-The backend owns identity, organization tenancy, RBAC, meetings, integration configuration, asynchronous jobs, and persistence. The browser should use HTTP APIs documented in [the API index](../api/api-contracts.md); it must not access the database or infer authorization from presentation state.
+The backend owns identity, organization tenancy, RBAC, meetings, asynchronous jobs, and persistence. The browser should use HTTP APIs documented in [the API index](../api/api-contracts.md); it must not access the database or infer authorization from presentation state.
 
 The initial frontend slice is the authentication experience: sign-in, sign-up, and OTP verification. It has no public marketing page and no workspace shell. Authenticated workspace routes follow in a later slice. Login currently lacks organization and role discovery, so the backend contract cannot yet support correct routing for a user in multiple organizations.
 

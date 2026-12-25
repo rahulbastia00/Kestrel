@@ -28,7 +28,6 @@ INSTALLED_APPS = [
     "accounts",
     "organizations",
     "meetings",
-    "integrations",
     "core",
     "notifications",
 ]
@@ -101,7 +100,6 @@ LIVEKIT_API_KEY = os.environ.get("LIVEKIT_API_KEY", "")
 LIVEKIT_API_SECRET = os.environ.get("LIVEKIT_API_SECRET", "")
 LIVEKIT_TOKEN_TTL_SECONDS = int(os.environ.get("LIVEKIT_TOKEN_TTL_SECONDS", "600"))
 APP_BASE_URL = os.environ.get("APP_BASE_URL", "http://localhost:3000").rstrip("/")
-COMPOSIO_API_KEY = os.environ.get("COMPOSIO_API_KEY", "")
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,

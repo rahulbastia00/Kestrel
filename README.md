@@ -13,7 +13,6 @@ The cross-layer documentation index is [docs/README.md](docs/README.md). For the
 | [Email, password, and OTP onboarding](docs/features/authentication/otp-onboarding.md) | Signup, email verification, password login, onboarding profile, API contracts, verification results, and model summary. |
 | [Organization groups, memberships, and invitations](docs/features/rbac/groups-invites.md) | Tenant-scoped groups and roles, single/bulk invitations, invite-bound onboarding, API contracts, and verification results. |
 | [LiveKit meetings](docs/features/meetings/livekit-meetings.md) | Instant/scheduled meetings, participant snapshots, guest capabilities, room-scoped tokens, lifecycle workers, and verification results. |
-| [Jira, GitHub, and Composio configuration](docs/features/integrations/jira-github-composio.md) | Composio-managed OAuth connections, server-side user IDs and API key, status sync, disconnect, and verification results. |
 
 ## Database schema guides
 
@@ -26,7 +25,7 @@ The cross-layer documentation index is [docs/README.md](docs/README.md). For the
 
 ## Run the backend
 
-Set a PostgreSQL `DATABASE_URL`, a strong `DJANGO_SECRET_KEY`, an `OTP_PEPPER`, a Resend API key, and `OUTBOX_FERNET_KEY` in `server/.env` before you run migrations. Configure `COMPOSIO_API_KEY` on the server for GitHub and Jira Composio OAuth connections; static GitHub/Jira tokens and `INTEGRATION_FERNET_KEY` are no longer used.
+Set a PostgreSQL `DATABASE_URL`, a strong `DJANGO_SECRET_KEY`, an `OTP_PEPPER`, a Resend API key, and `OUTBOX_FERNET_KEY` in `server/.env` before you run migrations.
 
 ```sh
 cd server

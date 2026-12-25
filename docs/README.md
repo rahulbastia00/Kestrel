@@ -22,6 +22,5 @@ Use [design/DESIGN.md](design/DESIGN.md) as the sole authoritative visual refere
 - [OTP onboarding](features/authentication/otp-onboarding.md)
 - [Groups and invitations](features/rbac/groups-invites.md)
 - [LiveKit meetings](features/meetings/livekit-meetings.md)
-- [Jira, GitHub, and Composio](features/integrations/jira-github-composio.md)
 
 The database directory contains the four schema guides corresponding to those features. API contracts are summarized in [api/api-contracts.md](api/api-contracts.md) and the [endpoint reference](api/endpoint-reference.md).

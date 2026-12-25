@@ -21,7 +21,7 @@ Base: `dev`. Audit: [FRONTEND_AUDIT.md](FRONTEND_AUDIT.md). All application sour
 - **APIs/database/docs:** Same-origin `/api/auth/[action]`, `/api/session/organization`, and allowlisted `/api/kestrel/[...path]` proxy handlers use backend contracts from `docs/api/endpoint-reference.md`. Backend migration `accounts.0003` adds `last_sent_at` and `resend_count` to `EmailOTP`. Tokens and selected organization IDs stay in HttpOnly cookies and are forwarded only server-side.
 - **Validation and states:** Login and verification route through backend-returned memberships; a sole membership is selected, while multiple memberships require an explicit chooser. Profile setup mirrors the server's completion rules. Resend UI displays the 30-second countdown, remaining resends, safe errors, and backend-enforced limits. No organization, role, or permission is inferred in the browser.
 - **Checks:** 57 Django tests pass on an isolated SQLite database, including resend cooldown, limit, code rotation, invitation binding, no OTP leakage, and membership isolation. Frontend lint, typecheck, 8 Vitest tests, production build, and real browser checks for signup, OTP verification, onboarding, workspace, multi-organization chooser, sign-out, and resend pass.
-- **Remaining slices:** Organization/RBAC management, meetings/calendar/LiveKit, integrations, analytics/notifications, and associated backend contract extensions remain for subsequent feature branches. No billing or payment-gateway behavior is implemented.
+- **Remaining slices:** Organization/RBAC management, meetings/calendar/LiveKit, analytics/notifications, and associated backend contract extensions remain for subsequent feature branches. Provider connection features are being retired on `feat/remove-composio`. No billing or payment-gateway behavior is implemented.
 
 ## Slice 3: Organization and RBAC
 
@@ -59,9 +59,9 @@ Base: `dev`. Audit: [FRONTEND_AUDIT.md](FRONTEND_AUDIT.md). All application sour
 ## Slice 3e: Refinement deltas (post-diagnostic)
 
 - **Tracker:** [REFINEMENT_IMPLEMENTATION_TRACKER.md](REFINEMENT_IMPLEMENTATION_TRACKER.md).
-- **Slice 1 (`fix/sidebar-hover-shell`):** hover-only expansion when unpinned with reliable collapse, pinned sidebar pushes layout, Box 1 sidebar switcher removed, `/settings/workspace` added for workspace switching and integration destination, calendar toolbar/legend grouping aligned. Verified with lint, typecheck, 55 Vitest tests, production build, and Chrome DevTools DOM/layout/network checks.
+- **Slice 1 (`fix/sidebar-hover-shell`):** hover-only expansion when unpinned with reliable collapse, pinned sidebar pushes layout, Box 1 sidebar switcher removed, `/settings/workspace` added for workspace switching, calendar toolbar/legend grouping aligned. Verified with lint, typecheck, 55 Vitest tests, production build, and Chrome DevTools DOM/layout/network checks.
 - **Slice 2 (`feat/auth-profile-otp-email`):** password visibility toggles, shared profile/account settings tabs, enabled Change email flow with purpose-scoped OTP, token-version session invalidation, and Next.js auth proxy wiring. Verified with Django tests, client checks, and Chrome DevTools request/verify/session-invalidation flow.
-- **Slice 3 (`feat/composio-oauth-mcp`):** Composio-managed GitHub/Jira OAuth connect triggers in onboarding and Workspace Settings, server-derived user IDs, status sync/revoke, legacy credential/probe removal, server-only `COMPOSIO_API_KEY`. Verified with 76 Django tests, 63 Vitest tests, lint, typecheck, production build, and Chrome DevTools live link/pending/disconnect checks.
+- **Slice 3:** Retired on `feat/remove-composio`; provider-connection UI, proxy routes, and backend services were removed.
 - **Slice 4 (`feat/invites-multigroup-actions`):** mandatory multi-group invite assignment with legacy `group_id` compatibility, M2M migration, resend token rotation and revoke with outbox cancellation, row `...` actions and delivery failure telemetry; copy link omitted because raw tokens are never returned. Verified with 82 Django tests, 66 Vitest tests, lint, typecheck, production build, and Chrome DevTools live checks.
 - **Slice 5 (`feat/livekit-embedded-media`):** meeting detail polls until `READY`/`ACTIVE`; member and guest views embed `livekit-client@2.26.3` with camera, mic, screen share, participants, device/error/reconnect states, leave cleanup, and an explicit external new-tab option; JWTs include participant display names. Verified with 82 Django tests, 69 Vitest tests, lint, typecheck, production build, and Chrome DevTools live checks against local LiveKit. All five refinement deltas are complete; `dev` awaits manual verification before `main`.
 
@@ -71,15 +71,6 @@ Base: `dev`. Audit: [FRONTEND_AUDIT.md](FRONTEND_AUDIT.md). All application sour
 - **Status:** Completed and verified; details in [REFINEMENT_IMPLEMENTATION_TRACKER.md](REFINEMENT_IMPLEMENTATION_TRACKER.md) and [livekit-meetings.md](../features/meetings/livekit-meetings.md).
 - **Scope:** Provisioning polling on `/meetings/[id]`, embedded LiveKit WebRTC room for member and guest views, camera/microphone/screen-share controls, participant/screen tiles, device-error/reconnect/expiry states, leave cleanup, external new-tab URL, and display-name JWT claim; backend token eligibility rules remain unchanged.
 - **Validation:** Django checks/tests/migration check, client lint/typecheck/Vitest/build, and Chrome DevTools live provisioning, member/guest embedded room, media toggle, responsive boundary, and console/network checks.
-
-## Slice 5: Integrations
-
-- **Branch:** `feat/composio-oauth-mcp` (completed).
-- **Objective:** Connect GitHub and Jira through Composio-managed OAuth from onboarding and Workspace Settings, show synced status, allow disconnect, and keep provider credentials out of the browser.
-- **Routes/components:** `ComposioIntegrations` in `/onboarding` and `/settings/workspace`; `/api/kestrel/organizations/integrations*` proxy.
-- **APIs/database/docs:** Connect/list/disconnect routes; Composio connection fields and legacy cleanup migrations; `docs/features/integrations/jira-github-composio.md`.
-- **Validation and states:** Connect, reconnect, pending, active, rate-limited, needs-reauth, disconnect, super-admin-only, and sanitized error states; static credential inputs and probe worker removed.
-- **Checks:** Django checks/tests/migration check, client lint/typecheck/Vitest/build, and Chrome DevTools live link/pending/disconnect checks recorded in the tracker.
 
 ## Slice 6: Responsive/accessibility closeout and verification
 
@@ -95,5 +86,5 @@ Base: `dev`. Audit: [FRONTEND_AUDIT.md](FRONTEND_AUDIT.md). All application sour
 2. `GET /api/auth/me` returns active memberships and onboarding profiles for the authenticated user. Login still omits organization IDs and roles, so the frontend discovers them from this endpoint and keeps tenant selection explicit for multi-organization users. This resolved the earlier blocker for the workspace foundation slice.
 3. Backend CORS is not configured. The foundation will use a same-origin Next.js server adapter with a server-only backend URL unless deployment topology proves that impossible.
 4. Token storage will use a short-lived HttpOnly cookie in the Next.js layer; logout clears the local cookie, while the backend token remains valid until its 30-minute expiry.
-5. A controlled non-production API flow was verified with isolated SQLite, synthetic `.example` accounts, and a local outbox inspection. External Resend inbox delivery/bounce callbacks and third-party GitHub/Jira OAuth completion remain dependent on external accounts/services and are not claimed as verified; embedded LiveKit media was verified against the configured local LiveKit server in Slice 4. Do not create real accounts/invitations or call external integrations without explicit authorization.
+5. A controlled non-production API flow was verified with isolated SQLite, synthetic `.example` accounts, and a local outbox inspection. External Resend inbox delivery/bounce callbacks remain dependent on external account/service access and are not claimed as verified; embedded LiveKit media was verified against the configured local LiveKit server in Slice 4. Do not create real accounts/invitations or call external services without explicit authorization.
 6. Next.js 16.5.3 is installed and verified. The environment has Node 24 and npm; frontend source uses npm.

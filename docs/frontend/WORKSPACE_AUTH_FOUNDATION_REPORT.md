@@ -130,7 +130,7 @@ Screenshots generated during verification were local temp artifacts under `/tmp/
 ## Known limitations and deferred work
 
 - This slice intentionally stops at authentication, workspace selection, profile onboarding, and workspace status.
-- Organization/member/group/invite management UI, meetings and calendar, LiveKit meeting room, integrations UI, notifications, meeting history, usage analytics, and platform super-admin analytics remain for later dependency-ordered slices. Backend contracts for several of those are not yet present and must not be invented.
+- Organization/member/group/invite management UI, meetings and calendar, LiveKit meeting room, notifications, meeting history, usage analytics, and platform super-admin analytics remain for later dependency-ordered slices. Backend contracts for several of those are not yet present and must not be invented.
 - No payment gateway or billing calculation was added.
 - External email delivery through Resend and provider workers were not exercised live; local outbox payloads were inspected in an isolated environment. Live verify-email provider delivery remains dependent on configured workers/credentials.
 - Backend tokens remain Django-signed bearer tokens with a 30-minute expiry and no revoke endpoint; local logout clears frontend cookies only.

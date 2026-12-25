@@ -111,8 +111,6 @@ After authentication, the frontend loads `/api/auth/me`. A sole active membershi
 
 The current full backend suite has 57 passing Django behavior tests on an isolated SQLite test database. The auth/resend/session tests cover hashed passwords and OTPs, encrypted outbox content, one-time verification, OTP request limits, resend cooldown and maximum three resends, code rotation, invitation-bound resend matching, no OTP leakage, login gating, `/api/auth/me` authentication and active-membership filtering, tenant-scoped profile access, server-owned terms timestamps, Resend idempotency headers, retry backoff, and append-only audit records. Django's system check passes, and `makemigrations --check --dry-run` reports no model drift. The suite uses SQLite for isolation, so it does not prove PostgreSQL lock behavior.
 
-The separate Slice 0 probes found no Jira base URL. GitHub `/user` and authenticated repository reads returned `401`; the repository read returned `200` without authentication. Fix those local settings before relying on the Jira and GitHub probes.
-
 ## Model summary
 
 - `accounts.User` stores email identity, a Django password hash, activation state, and email verification time.

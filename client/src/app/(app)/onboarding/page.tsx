@@ -1,9 +1,7 @@
 import { redirect } from "next/navigation";
 
-import { ComposioIntegrations } from "@/components/app/composio-integrations";
 import { OnboardingForm } from "@/components/app/onboarding-form";
 import { Icon } from "@/components/ui/icon";
-import { serverLoadIntegrations } from "@/lib/integrations/server";
 import { loadOnboardingProfile, loadWorkspaceSession } from "@/lib/workspace/session";
 
 export default async function OnboardingPage() {
@@ -15,11 +13,6 @@ export default async function OnboardingPage() {
   const loaded = await loadOnboardingProfile();
   const initialProfile = loaded.ok ? loaded.profile : membership.profile;
   const complete = initialProfile?.status === "COMPLETE";
-  const canManage = membership.role === "SUPER_ADMIN";
-  const integrations = canManage ? await serverLoadIntegrations() : null;
-  const integrationConnections = integrations?.ok ? integrations.connections : [];
-  const integrationError = integrations && !integrations.ok ? integrations.message : "";
-
   return (
     <>
       <header className="page-header">
@@ -67,25 +60,6 @@ export default async function OnboardingPage() {
         </aside>
       </div>
 
-      <section
-        className="panel integration-section"
-        aria-labelledby="onboarding-integrations-title"
-      >
-        <div className="section-heading">
-          <div>
-            <h2 id="onboarding-integrations-title">Connect GitHub and Jira</h2>
-            <p>
-              Optional: authorize developer tools through Composio OAuth now, or return from
-              Workspace settings later.
-            </p>
-          </div>
-        </div>
-        <ComposioIntegrations
-          initialConnections={integrationConnections}
-          initialError={integrationError}
-          canManage={canManage}
-        />
-      </section>
     </>
   );
 }

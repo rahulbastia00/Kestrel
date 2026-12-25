@@ -16,11 +16,11 @@ Organization administrators and team members have equal product importance. Star
 
 ## Product purpose
 
-Kestrel is a B2B multi-tenant SaaS platform. It gives organizations separate users, workspaces, meetings, integrations, and organizational data. The frontend must make organization boundaries clear and rely on backend authorization for access decisions.
+Kestrel is a B2B multi-tenant SaaS platform. It gives organizations separate users, workspaces, meetings, and organizational data. The frontend must make organization boundaries clear and rely on backend authorization for access decisions.
 
 ## Capabilities and constraints
 
-The backend supports email/password signup, email OTP verification with cooldown-limited resends, password login, authenticated organization discovery through `/api/auth/me`, organization profile onboarding, groups, memberships, invitations, meetings, and Jira/GitHub/Composio integration configuration. Organization membership roles currently are `SUPER_ADMIN` and `MEMBER`. Multiple active super-admin memberships per organization are allowed. The backend prevents demotion of the final active super-admin.
+The backend supports email/password signup, email OTP verification with cooldown-limited resends, password login, authenticated organization discovery through `/api/auth/me`, organization profile onboarding, groups, memberships, invitations, and meetings. Organization membership roles currently are `SUPER_ADMIN` and `MEMBER`. Multiple active super-admin memberships per organization are allowed. The backend prevents demotion of the final active super-admin.
 
 The frontend workspace now includes organization/RBAC management backed by those existing contracts: member and role views, group creation/listing, invitation batches with per-address outcomes and status, and invitation-link acceptance. Role changes, group creation, and invitations are available to active super admins; members see read-only organization records. Actions without a backend route, such as group deletion, invite revocation, membership removal, or organization settings changes, are not exposed.
 

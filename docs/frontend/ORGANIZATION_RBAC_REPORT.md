@@ -102,7 +102,7 @@ Verified workflows:
 
 ## Known limitations and deferred work
 
-- No live Resend delivery, worker queue processing, LiveKit meeting/calendar, integrations UI, notifications, meeting history, usage analytics, or platform super-admin analytics were added or claimed.
+- No live Resend delivery, worker queue processing, LiveKit meeting/calendar, notifications, meeting history, usage analytics, or platform super-admin analytics were added or claimed.
 - No group update/archive/delete, invite revoke/resend, membership suspend/remove, or organization settings endpoints exist, so no UI controls were added for them.
 - Browser verification used an isolated SQLite backend and local encrypted outbox; PostgreSQL lock behavior and external provider services remain outside this slice.
 - Backend tokens still expire after 30 minutes with no refresh/revoke endpoint; local logout clears frontend cookies only.
