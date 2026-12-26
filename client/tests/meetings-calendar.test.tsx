@@ -13,6 +13,7 @@ import {
   parseMeetingPage,
   rescheduleMeeting,
 } from "@/lib/meetings/api";
+import { externalRoomUrl } from "@/lib/meetings/livekit";
 import {
   formatDuration,
   meetingTitle,
@@ -172,6 +173,15 @@ function meetingRecord(overrides: Partial<MeetingRecord> = {}): MeetingRecord {
 }
 
 describe("Meetings contracts and calendar helpers", () => {
+  it("builds the LiveKit Meet custom URL with its documented parameter names", () => {
+    const url = new URL(externalRoomUrl("wss://livekit.example", "livekit-token"));
+
+    expect(url.origin + url.pathname).toBe("https://meet.livekit.io/custom");
+    expect(url.searchParams.get("liveKitUrl")).toBe("wss://livekit.example");
+    expect(url.searchParams.get("token")).toBe("livekit-token");
+    expect(url.searchParams.has("url")).toBe(false);
+  });
+
   it("validates meeting payloads and page metadata from the backend contract", () => {
     const parsed = parseMeeting(apiMeeting());
     expect(parsed).toMatchObject({
@@ -421,7 +431,7 @@ describe("Meetings UI flows", () => {
     expect(screen.getByRole("heading", { name: "Meeting room" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Open in new tab/ })).toHaveAttribute(
       "href",
-      "https://meet.livekit.io/custom?url=wss%3A%2F%2Flivekit.example&token=livekit-token",
+      "https://meet.livekit.io/custom?liveKitUrl=wss%3A%2F%2Flivekit.example&token=livekit-token",
     );
     const room = livekitMock.MockRoom.instances[0];
     expect(room.connect).toHaveBeenCalledWith("wss://livekit.example", "livekit-token");
@@ -475,7 +485,7 @@ describe("Meetings UI flows", () => {
     expect(screen.queryByRole("link", { name: "Back to meetings" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Open in new tab/ })).toHaveAttribute(
       "href",
-      "https://meet.livekit.io/custom?url=wss%3A%2F%2Flivekit.example&token=member-token",
+      "https://meet.livekit.io/custom?liveKitUrl=wss%3A%2F%2Flivekit.example&token=member-token",
     );
     fireEvent.click(screen.getByRole("button", { name: /Leave room/ }));
     expect(await screen.findByRole("button", { name: /Join meeting/ })).toBeInTheDocument();
